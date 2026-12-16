@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "preparedOn": "2026-12-15",
+  "note": "Liste blanche de départ. Avant ingestion : vérifier robots.txt et conditions d'utilisation de chaque site (robotsAndTermsChecked=false par défaut).",
+  "domains": [
+    {
+      "id": "cin",
+      "nameFr": "Carte nationale d'identité (CNIE)",
+      "nameAr": "البطاقة الوطنية للتعريف الإلكترونية",
+      "level": 1,
+      "fallbackUrl": "https://www.cnie.ma",
+      "sites": [
+        {
+          "baseUrl": "https://www.cnie.ma",
+          "organism": "DGSN",
+          "verifiedByWebSearch": true,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Pré-demande, rendez-vous, suivi de la CNIE"
+        },
+        {
+          "baseUrl": "https://www.identitenumerique.ma",
+          "organism": "DGSN",
+          "verifiedByWebSearch": true,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Identité numérique et application « Mon identité numérique »"
+        },
+        {
+          "baseUrl": "https://www.dgsn.gov.ma",
+          "organism": "DGSN",
+          "verifiedByWebSearch": false,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Site institutionnel : à vérifier"
+        }
+      ]
+    },
+    {
+      "id": "cnss",
+      "nameFr": "CNSS (sécurité sociale)",
+      "nameAr": "الصندوق الوطني للضمان الاجتماعي",
+      "level": 1,
+      "fallbackUrl": "https://www.cnss.ma",
+      "sites": [
+        {
+          "baseUrl": "https://www.cnss.ma",
+          "organism": "CNSS",
+          "verifiedByWebSearch": true,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Site officiel indiqué par la CNSS elle-même (mise en garde contre les faux sites)"
+        },
+        {
+          "baseUrl": "https://www.macnss.ma",
+          "organism": "CNSS",
+          "verifiedByWebSearch": false,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Portail / espace assuré probable : à vérifier avant usage"
+        },
+        {
+          "baseUrl": "https://www.damancom.ma",
+          "organism": "CNSS",
+          "verifiedByWebSearch": false,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Portail entreprises (Damancom) : domaine à vérifier"
+        }
+      ]
+    },
+    {
+      "id": "transport",
+      "nameFr": "Transport public (ONCF, tramway, Alsa)",
+      "nameAr": "النقل العمومي",
+      "level": 1,
+      "fallbackUrl": "https://www.oncf-voyages.ma",
+      "sites": [
+        {
+          "baseUrl": "https://www.oncf-voyages.ma",
+          "organism": "ONCF",
+          "verifiedByWebSearch": true,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Billets, tarifs, voyages. Souscription ou renouvellement en ligne annoncé pour les cartes Navette, sauf Navette Étudiant et Smart Navette : date de l'annonce à confirmer sur la source ONCF",
+          "seedPages": [
+            {
+              "url": "https://www.oncf-voyages.ma/media/static/en/images/Conditions-Generales-de-Vente-16.12.25-VF.pdf",
+              "topic": "conditions_generales_cartes_abonnement",
+              "notes": "Souscription, renouvellement, perte des cartes physiques et digitales"
+            }
+          ]
+        },
+        {
+          "baseUrl": "https://www.oncf.ma",
+          "organism": "ONCF",
+          "verifiedByWebSearch": true,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Horaires et informations générales",
+          "seedPages": [
+            {
+              "url": "https://oncf.ma/fr/voyageurs/produits/cartes-d-abonnement/carte-navette",
+              "topic": "carte_navette",
+              "documents": [
+                "Photocopie de la CIN ou pièce équivalente",
+                "1 photo"
+              ],
+              "procedure": "Formulaire à remplir dans la gare la plus proche"
+            },
+            {
+              "url": "https://www.oncf.ma/fr/Voyageurs/Produits2/Carte-navette",
+              "topic": "carte_navette_navette_etudiant",
+              "documents": [
+                "Photocopie de la CIN ou pièce équivalente",
+                "1 photo",
+                "Attestation de scolarité ou d'inscription de l'année en cours (Navette Étudiant)",
+                "Certificat de résidence si l'adresse diffère de la CIN (Navette Étudiant)",
+                "Convention ou accord de stage pour les stagiaires (Navette Étudiant)"
+              ],
+              "warning": "Page à re-dater : la version anglaise liste d'autres pièces (acte de naissance, certificat de résidence de moins d'un mois). Comparer les versions FR/EN avant de répondre."
+            }
+          ]
+        },
+        {
+          "baseUrl": "https://www.tram-way.ma",
+          "organism": "Tramway Rabat-Salé (Rabat Région Mobilité)",
+          "verifiedByWebSearch": true,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Tickets, abonnements, amendes. Tram de Casablanca : source à identifier",
+          "seedPages": [
+            {
+              "url": "https://www.tram-way.ma/en/frequently-asked-questions/",
+              "topic": "abonnement_etudiant_irtiyah_talib",
+              "documents": [
+                "Formulaire rempli et tamponné par l'établissement",
+                "Attestation de scolarité de l'année en cours (original + 1 copie)",
+                "1 photo d'identité",
+                "Copie de la CIN (pour un mineur : CIN du père ou de la mère)"
+              ],
+              "conditions": "Statut d'étudiant et moins de 26 ans, même si l'on étudie dans une autre ville",
+              "where": "3 agences commerciales (Rabat Hassan, gare Salé-Ville, Hay Moulay Ismail)"
+            },
+            {
+              "url": "https://www.tram-way.ma/en/subscription/",
+              "topic": "abonnements"
+            },
+            {
+              "url": "https://www.tram-way.ma/en/points-of-sale/",
+              "topic": "points_de_vente"
+            },
+            {
+              "url": "https://www.tram-way.ma/wp-content/uploads/2025/06/Formulaire-IRTYAH-TALIB-R-2_250630_164013.pdf",
+              "topic": "formulaire_irtiyah_talib",
+              "notes": "PDF du formulaire à faire tamponner. Versions FR et AR à comparer avec la version EN"
+            }
+          ]
+        },
+        {
+          "baseUrl": "https://www.alsa.ma",
+          "organism": "Alsa Maroc",
+          "verifiedByWebSearch": false,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Site Alsa Maroc : à vérifier. Périmètre variable selon les villes"
+        },
+        {
+          "baseUrl": "https://www.casabus.ma",
+          "organism": "Casabus (Alsa, Casablanca)",
+          "verifiedByWebSearch": false,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Bus urbains de Casablanca : à vérifier"
+        },
+        {
+          "baseUrl": "https://www.alsa.com/fr/internationaux/maroc",
+          "organism": "Alsa",
+          "verifiedByWebSearch": true,
+          "robotsAndTermsChecked": false,
+          "active": true,
+          "notes": "Lignes internationales Maroc-Espagne"
+        }
+      ]
+    }
+  ]
+}
