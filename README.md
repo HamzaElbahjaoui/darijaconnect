@@ -32,3 +32,20 @@ Aucun secret dans Git.
 - `backend/` : NestJS
 - `data/` : liste blanche des sources et questions de test
 - `docs/` : diagrammes
+
+## Sources officielles (RAG)
+
+1. Ajouter `DATABASE_URL` (PostgreSQL avec pgvector, par exemple Neon) dans `backend/.env`.
+2. Dans `backend` : `npm run build` puis `npm run ingest`.
+
+`data/corpus-sources.json` liste les pages collectées automatiquement (`robots.txt` est revérifié à chaque fois).
+Les fiches et documents de l'équipe se déposent dans `data/documents/` (voir son README).
+
+## Modèles et voix
+
+Les modèles Gemini utilisent la même clé. Pour ajouter Groq ou OpenRouter, renseigner dans `backend/.env`
+la clé (`GROQ_API_KEY`, `OPENROUTER_API_KEY`) et la liste des modèles (`GROQ_MODELS`, `OPENROUTER_MODELS`,
+séparés par des virgules).
+
+La transcription vocale envoie l'audio à Google ; il n'est pas conservé par l'application.
+La lecture à voix haute utilise les voix installées dans le navigateur.

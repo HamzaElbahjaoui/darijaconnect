@@ -10,6 +10,7 @@ async function setup() {
   }).compileComponents();
   const fixture = TestBed.createComponent(App);
   const http = TestBed.inject(HttpTestingController);
+  http.expectOne('/api/models').flush([]);
   http.expectOne('/api/services').flush({
     covered: [{ id: 'cin', nameFr: 'Carte nationale (CNIE)', nameAr: 'البطاقة الوطنية' }],
     orientation: [{ id: 'passeport', nameFr: 'Passeport', nameAr: 'جواز السفر' }],

@@ -52,11 +52,11 @@ describe('detectLang avec historique', () => {
 
 describe('parseReply', () => {
   it('lit le JSON du modèle', () => {
-    expect(parseReply('{"topic":"cin","answer":" Salam "}')).toEqual({ topic: 'cin', answer: 'Salam' });
+    expect(parseReply('{"topic":"cin","answer":" Salam "}')).toEqual({ topic: 'cin', answer: 'Salam', used: [] });
   });
 
   it('garde le texte brut si le JSON est invalide', () => {
-    expect(parseReply('Salam')).toEqual({ topic: 'general', answer: 'Salam' });
+    expect(parseReply('Salam')).toEqual({ topic: 'general', answer: 'Salam', used: [] });
   });
 
   it('remplace un sujet inconnu par general', () => {

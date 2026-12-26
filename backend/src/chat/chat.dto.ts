@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBase64, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 
 export class ChatMessageDto {
   @IsIn(['user', 'assistant'])
@@ -24,4 +24,23 @@ export class ChatRequestDto {
   @ValidateNested({ each: true })
   @Type(() => ChatMessageDto)
   history?: ChatMessageDto[];
+
+  // Identifiant donné par GET /api/models ; inconnu ou absent : modèle par défaut.
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  model?: string;
+}
+
+export class TranscribeDto {
+  // WAV en base64, environ 60 secondes au maximum.
+  @IsBase64()
+  @MaxLength(3_000_000)
+  audio!: string;
+
+  @IsIn(['audio/wav'])
+  mimeType!: string;
+
+  @IsIn(['arabic', 'latin'])
+  script!: 'arabic' | 'latin';
 }

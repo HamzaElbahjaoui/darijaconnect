@@ -1,3 +1,4 @@
+import { RagService } from './rag/rag.service.js';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -10,6 +11,6 @@ import { GeminiService } from './chat/gemini.service.js';
   // 20 requêtes par minute et par adresse IP, pour protéger les quotas gratuits.
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 20 }])],
   controllers: [AppController, ChatController],
-  providers: [AppService, GeminiService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [AppService, GeminiService, RagService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

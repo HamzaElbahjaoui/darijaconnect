@@ -2,16 +2,21 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { hasArabic, toLatin } from './translit';
+import { type Script, VoiceService } from './voice.service';
+
+type Kind = 'sourced' | 'answer' | 'orientation';
 
 interface Source {
   title: string;
   url: string;
+  date?: string;
 }
 
 interface Message {
   role: 'user' | 'assistant';
   text: string;
-  kind?: 'answer' | 'orientation';
+  kind?: Kind;
+  model?: string;
   sources?: Source[];
   latin?: boolean;
 }
@@ -20,7 +25,8 @@ interface ChatResponse {
   answer: string;
   question: string;
   masked: boolean;
-  kind: 'answer' | 'orientation';
+  kind: Kind;
+  model?: string;
   sources: Source[];
 }
 
@@ -55,6 +61,11 @@ export class App {
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly hasArabic = hasArabic;
+  protected readonly voice = inject(VoiceService);
+  protected readonly models = signal<{ id: string; label: string; provider: string }[]>([]);
+  protected readonly model = signal('');
+  // Écriture de la transcription vocale : lettres arabes ou latines.
+  protected readonly script = signal<Script>('arabic');
 
   constructor() {
     // Garde le dernier message et l'indicateur d'écriture visibles.
@@ -63,6 +74,11 @@ export class App {
       this.loading();
       const el = this.thread()?.nativeElement;
       if (el) setTimeout(() => (el.scrollTop = el.scrollHeight));
+    });
+
+    this.http.get<{ id: string; label: string; provider: string }[]>('/api/models').subscribe({
+      next: (models) => this.models.set(models),
+      error: () => this.models.set([]),
     });
 
     this.http.get<{ covered: Service[]; orientation: Service[] }>('/api/services').subscribe({
@@ -88,13 +104,19 @@ export class App {
     this.error.set('');
     this.notice.set('');
 
-    this.request = this.http.post<ChatResponse>('/api/chat', { message: text, history }).subscribe({
+    this.request = this.http.post<ChatResponse>('/api/chat', { message: text, history, model: this.model() || undefined }).subscribe({
       next: (res) => {
         // La version masquée remplace le texte saisi, à l'écran comme dans l'historique.
         this.messages.update((list) => [
           ...list.slice(0, -1),
           { role: 'user', text: res.question },
-          { role: 'assistant', text: res.answer, kind: res.kind, sources: res.sources ?? [] },
+          {
+            role: 'assistant',
+            text: res.answer,
+            kind: res.kind,
+            sources: res.sources ?? [],
+            model: res.model?.split(':').slice(1).join(':'),
+          },
         ]);
         if (res.masked) this.notice.set('Un numéro sensible a été masqué avant l’envoi au modèle.');
         this.loading.set(false);
@@ -110,6 +132,19 @@ export class App {
         this.loading.set(false);
       },
     });
+  }
+
+  // Le texte transcrit va dans le champ : l'utilisateur le corrige avant d'envoyer.
+  record(input: HTMLTextAreaElement): void {
+    this.error.set('');
+    this.voice.toggle(
+      this.script(),
+      (text) => {
+        input.value = [input.value.trim(), text].filter(Boolean).join(' ').slice(0, 1000);
+        input.focus();
+      },
+      (message) => this.error.set(message),
+    );
   }
 
   ask(service: Service): void {
@@ -132,6 +167,8 @@ export class App {
 
   newChat(): void {
     this.request?.unsubscribe();
+    globalThis.speechSynthesis?.cancel();
+    this.voice.speaking.set('');
     this.messages.set([]);
     this.loading.set(false);
     this.error.set('');

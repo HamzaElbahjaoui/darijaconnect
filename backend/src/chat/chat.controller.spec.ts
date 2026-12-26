@@ -1,11 +1,25 @@
 import { vi } from 'vitest';
 import { ChatController } from './chat.controller.js';
 import type { GeminiService } from './gemini.service.js';
+import type { RagService } from '../rag/rag.service.js';
 
-function setup(reply = { topic: 'general', answer: 'ok' }) {
-  const generate = vi.fn().mockResolvedValue(reply);
-  return { generate, controller: new ChatController({ generate } as unknown as GeminiService) };
+function setup(reply: Partial<{ topic: string; answer: string; used: number[] }> = {}, passages: object[] = []) {
+  const generate = vi.fn().mockResolvedValue({ topic: 'general', answer: 'ok', used: [], model: 'gemini:x', ...reply });
+  const search = vi.fn().mockResolvedValue(passages);
+  const controller = new ChatController(
+    { generate } as unknown as GeminiService,
+    { search } as unknown as RagService,
+  );
+  return { generate, search, controller };
 }
+
+const passage = {
+  content: 'Texte officiel',
+  url: 'https://khadamatnarsa.ma/fr/services/permis-de-conduire',
+  title: 'Permis de conduire',
+  organism: 'NARSA',
+  date: '2026-12-26',
+};
 
 describe('ChatController', () => {
   it('masque la question et l’historique avant de les envoyer au modèle', async () => {
@@ -16,7 +30,7 @@ describe('ChatController', () => {
       history: [{ role: 'user', text: 'CD654321' }],
     });
 
-    expect(generate).toHaveBeenCalledWith([{ role: 'user', text: '[CIN masquée]' }], '[CIN masquée]', 'fr');
+    expect(generate).toHaveBeenCalledWith([{ role: 'user', text: '[CIN masquée]' }], '[CIN masquée]', 'fr', [], undefined);
     expect(result.masked).toBe(true);
   });
 
@@ -74,5 +88,25 @@ describe('ChatController', () => {
     const result = await controller.chat({ message: 'السلام عليكم' });
 
     expect(result.sources).toEqual([]);
+  });
+
+  it('cite les documents utilisés, sans doublon, même pour un service en orientation', async () => {
+    const { controller, search } = setup({ topic: 'permis_vehicule', used: [1, 2, 9] }, [passage, passage]);
+
+    const result = await controller.chat({ message: 'Comment renouveler mon permis de conduire ?' });
+
+    expect(search).toHaveBeenCalledWith('Comment renouveler mon permis de conduire ?', 'permis_vehicule');
+    expect(result.kind).toBe('sourced');
+    expect(result.sources).toEqual([
+      { title: 'NARSA : Permis de conduire', url: passage.url, date: '2026-12-26' },
+    ]);
+  });
+
+  it('renvoie au site officiel si les passages trouvés ne répondent pas', async () => {
+    const { controller } = setup({ topic: 'permis_vehicule', used: [] }, [passage]);
+
+    const result = await controller.chat({ message: 'Comment renouveler mon permis de conduire ?' });
+
+    expect(result.kind).toBe('orientation');
   });
 });

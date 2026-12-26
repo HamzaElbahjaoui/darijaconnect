@@ -1,0 +1,155 @@
+{
+  "note": "Pages collectées automatiquement (robots.txt revérifié à chaque collecte). Les conditions d utilisation restent à lire.",
+  "sources": [
+    {
+      "url": "https://oncf.ma/fr/voyageurs/produits/cartes-d-abonnement/carte-navette",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/voyageurs/produits/cartes-d-abonnement/carte-navette-etudiant",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/voyageurs/produits/cartes-d-abonnement/carte-navette-hebdo",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/voyageurs/produits/cartes-d-abonnement/carte-smart-navette",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/voyageurs/produits/cartes-d-abonnement/carte-10-zen",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/voyageurs/produits/cartes-de-reduction/carte-jeune",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/Voyageurs/Services/Reservation",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/Voyageurs/Services/S-informer-et-acheter",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/Voyageurs/Services/Conditions-d-apres-vente",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/Voyageurs/Services/Train-aeroport-mohammed-v",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/Voyageurs/Services/Personne-a-mobilite-reduite",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/Voyageurs/Services/Services-en-gare",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://oncf.ma/fr/Actualites/A-compter-du-1er-decembre-2026-loncf-digitalise-ses-cartes-dabonnement-et-de-reduction",
+      "organism": "ONCF",
+      "topic": "transport"
+    },
+    {
+      "url": "https://www.casatramway.ma/ticket-abonnement/nos-offres",
+      "organism": "Casablanca Tramway",
+      "topic": "transport"
+    },
+    {
+      "url": "https://www.casatramway.ma/ticket-abonnement/creer-un-abonnement",
+      "organism": "Casablanca Tramway",
+      "topic": "transport"
+    },
+    {
+      "url": "https://www.casatramway.ma/ticket-abonnement/points-de-vente",
+      "organism": "Casablanca Tramway",
+      "topic": "transport"
+    },
+    {
+      "url": "https://www.casatramway.ma/se-deplacer/lignes-et-horaires",
+      "organism": "Casablanca Tramway",
+      "topic": "transport"
+    },
+    {
+      "url": "https://www.casatramway.ma/se-deplacer/reglement-infractions",
+      "organism": "Casablanca Tramway",
+      "topic": "transport"
+    },
+    {
+      "url": "https://www.casatramway.ma/se-deplacer/savoir-voyager",
+      "organism": "Casablanca Tramway",
+      "topic": "transport"
+    },
+    {
+      "url": "https://khadamatnarsa.ma/fr/services/permis-de-conduire",
+      "organism": "NARSA",
+      "topic": "permis_vehicule"
+    },
+    {
+      "url": "https://khadamatnarsa.ma/fr/services/carte-grise",
+      "organism": "NARSA",
+      "topic": "permis_vehicule"
+    },
+    {
+      "url": "https://khadamatnarsa.ma/fr/services/controle-technique",
+      "organism": "NARSA",
+      "topic": "permis_vehicule"
+    },
+    {
+      "url": "https://khadamatnarsa.ma/fr/services/enseignement-de-la-conduite-auto-ecole",
+      "organism": "NARSA",
+      "topic": "permis_vehicule"
+    },
+    {
+      "url": "https://khadamatnarsa.ma/fr/immatriculation",
+      "organism": "NARSA",
+      "topic": "permis_vehicule"
+    },
+    {
+      "url": "https://www.narsa.ma/fr/e-rokhsati-dematerialisation-des-procedures-du-renouvellement-et-du-duplicata-des-permis-de",
+      "organism": "NARSA",
+      "topic": "permis_vehicule"
+    },
+    {
+      "url": "https://www.adm.co.ma/fr/le-pass-jawaz",
+      "organism": "Autoroutes du Maroc",
+      "topic": "autoroute"
+    },
+    {
+      "url": "https://www.adm.co.ma/fr/acheter-pass-jawaz",
+      "organism": "Autoroutes du Maroc",
+      "topic": "autoroute"
+    },
+    {
+      "url": "https://www.adm.co.ma/fr/faq/comment-remplacer-un-pass-jawaz-defectueux",
+      "organism": "Autoroutes du Maroc",
+      "topic": "autoroute"
+    },
+    {
+      "url": "https://www.adm.co.ma/fr/gares-de-peage-et-aires-de-services",
+      "organism": "Autoroutes du Maroc",
+      "topic": "autoroute"
+    },
+    {
+      "url": "https://www.adm.co.ma/fr/grille-tarifaire-sur-le-reseau",
+      "organism": "Autoroutes du Maroc",
+      "topic": "autoroute"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { existsSync } from 'node:fs';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 
@@ -8,7 +9,9 @@ import { AppModule } from './app.module.js';
 if (existsSync('.env')) process.loadEnvFile('.env');
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Les enregistrements audio dépassent la limite par défaut (100 ko).
+  app.useBodyParser('json', { limit: '4mb' });
   app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
   app.enableCors({ origin: process.env.FRONTEND_URL ?? 'http://localhost:4200' });
