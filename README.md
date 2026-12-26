@@ -59,6 +59,14 @@ Gemini TTS, la plus naturelle en darija mais au petit quota gratuit par jour, pu
 `AZURE_SPEECH_REGION`), puis la voix marocaine du navigateur (Microsoft Edge). Le son est diffusé dès le premier morceau. Les nombres sont mis en lettres par le code (`backend/src/speech/spoken.ts`),
 jamais par le modèle.
 
+## Interface
+
+- **Langues** : français, darija et anglais. Tous les textes sont dans `frontend/src/app/texts.ts`. L'administration reste en français. Les emails partent dans la langue du compte (`backend/src/auth/mail-texts.ts`), sauf l'invitation.
+- **Thème** clair ou sombre : celui du système par défaut, puis le choix de la personne, gardé dans son navigateur.
+- **Bellarj**, la cigogne guide : dessin 3D (`stork.ts`, Three.js, chargé après la page), déplacements (`mascot.ts`) et comportement (`guide.ts`). Pour qu'il se pose quelque part, ajoutez un élément `data-perch`. Sa discussion est celle de la page de chat (`conversation.ts`), donc elle est enregistrée avec le compte.
+- **Phrases de la visite** : fichiers `frontend/public/voix/`, enregistrés d'avance. Si vous changez un texte `say…`, refaites son fichier audio.
+- **Logo** : images dans `docs/logo/`.
+
 ## Comptes et confidentialité
 
 Le chat fonctionne sans compte ; dans ce cas, aucune discussion n'est enregistrée.
@@ -66,20 +74,37 @@ Dans `backend/.env` :
 
 - `APP_SECRET` (obligatoire pour les comptes, 32 caractères au moins) chiffre l'historique. Le changer ou le perdre
   rend les anciennes discussions illisibles.
-- `SMTP_USER` et `SMTP_PASS` envoient le code de connexion par email (Gmail : mot de passe d'application).
-  Sans eux, en développement, le code s'affiche dans le terminal du backend.
+- `SMTP_USER` et `SMTP_PASS` envoient les emails (Gmail : mot de passe d'application).
+  Sans eux, en développement, le code de vérification s'affiche dans le terminal du backend.
 - `GOOGLE_CLIENT_ID` active le bouton Google. Origine à autoriser : http://localhost:4200.
 
-Emails envoyés : code d'activation ou de connexion, bienvenue, alerte de connexion depuis un nouveau navigateur,
-suppression du compte, et nouvelles (seulement aux personnes qui les demandent, depuis la page d'administration).
+Inscription sur `/inscription` : langue, email et mot de passe, puis un code reçu par email active le compte. Ensuite,
+on se connecte avec le mot de passe ou avec Google, sans code. Le code ne revient que pour un mot de passe oublié ou un
+changement d'adresse. Le mot de passe est gardé sous forme d'empreinte (scrypt) ; après 10 essais ratés, l'adresse est
+bloquée 15 minutes. Le propriétaire et les administrateurs changent leur mot de passe dans « Mon compte ».
+
+Emails envoyés : code d'activation, bienvenue (Bellarj se présente), alerte de connexion depuis un nouveau navigateur,
+mot de passe changé, suppression du compte, et nouvelles (seulement aux personnes qui les demandent, depuis la page d'administration).
 
 L'historique est chiffré par le serveur (AES-256-GCM), pas de bout en bout : qui détient la base et `APP_SECRET`
 peut le lire. Les questions sont envoyées au fournisseur du modèle choisi.
 
+## Rôles
+
+| Action | Propriétaire (`ADMIN_EMAILS`) | Administrateur | Utilisateur |
+|---|---|---|---|
+| Inviter, bloquer, supprimer un compte, nommer un administrateur | oui | non | non |
+| Voir la liste des comptes (email, nom, dernière visite) | oui | oui | non |
+| Gérer les sources, écrire aux abonnés | oui | oui | non |
+| Profil, changement d'adresse email, historique, suppression du compte | oui (sauf adresse) | oui | oui |
+
+Le profil est facultatif et chiffré ; téléphone, adresse et discussions ne sont jamais visibles par les administrateurs.
+Le formulaire de contact écrit à `CONTACT_EMAIL`, ou à défaut à la première adresse de `ADMIN_EMAILS`.
+
 ## Administration du corpus
 
-Page http://localhost:4200/admin, réservée aux comptes connectés dont l'adresse figure dans `ADMIN_EMAILS`
-(`backend/.env`, adresses séparées par des virgules).
+Page http://localhost:4200/admin, réservée au propriétaire (`ADMIN_EMAILS` dans `backend/.env`, adresses séparées
+par des virgules) et aux administrateurs qu'il ajoute depuis cette page. Le tableau des thèmes montre ceux sans source.
 On y ajoute une fiche, un PDF ou une page web par thème, et on supprime un document.
 
 Les pages construites en JavaScript sont lues avec Edge ou Chrome installé sur la machine (`BROWSER_PATH`

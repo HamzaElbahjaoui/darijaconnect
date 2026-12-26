@@ -1,6 +1,18 @@
 <app-topbar />
-<main class="page admin">
-<h1>Administration</h1>
+<main class="page admin" lang="fr" dir="ltr">
+<header class="admin-head">
+  <h1>Administration</h1>
+  <a routerLink="/connexion" class="btn ghost"><app-icon name="key" /> Mon compte et mot de passe</a>
+</header>
+<div class="tabs" role="group" aria-label="Rubriques">
+  @for (item of tabs; track item.id) {
+    <button type="button" [attr.aria-pressed]="tab() === item.id" (click)="tab.set(item.id)">{{ item.label }}</button>
+  }
+</div>
+@switch (tab()) {
+@case ('users') { <app-admin-users /> }
+@case ('news') { <app-admin-news /> }
+@default {
 @if (connected()) {
   <form #form (submit)="$event.preventDefault(); add(form)">
     <h2>Ajouter une information officielle</h2>
@@ -49,6 +61,29 @@
 }
 
 @if (connected()) {
+  <h2>Thèmes avec sources : {{ covered() }} sur {{ topics().length }}</h2>
+  <div class="scroll"><table>
+    <thead>
+      <tr><th>Thème</th><th>Sources</th><th>Sites officiels et méthode</th></tr>
+    </thead>
+    <tbody>
+      @for (topic of coverage(); track topic.id) {
+        <tr>
+          <td><strong>{{ topic.nameFr }}</strong></td>
+          <td data-l="Sources"><strong>{{ topic.count ? topic.count + ' document(s)' : 'Aucune' }}</strong></td>
+          <td>
+            @for (link of topic.links; track link.url) {
+              <div>
+                <a [href]="link.url" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+                <small>{{ link.refuses ? 'refuse la collecte : fiche' : 'essayer la collecte, sinon fiche ou PDF' }}</small>
+              </div>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table></div>
+
   <h2>Corpus : {{ documents().length }} document(s)</h2>
   <div class="scroll"><table>
     <thead>
@@ -57,35 +92,21 @@
     <tbody>
       @for (document of documents(); track document.id) {
         <tr>
-          <td>{{ document.topic }}</td>
+          <td data-l="Thème">{{ document.topic }}</td>
           <td dir="auto">
             <a [href]="document.url" target="_blank" rel="noopener noreferrer">{{ document.title }}</a>
             <small>{{ document.organism }}</small>
           </td>
-          <td>{{ document.method === 'auto' ? 'collecte' : 'équipe' }}</td>
-          <td>{{ document.date }}</td>
-          <td>{{ document.passages }}</td>
+          <td data-l="Origine">{{ document.method === 'auto' ? 'collecte' : 'équipe' }}</td>
+          <td data-l="Date">{{ document.date }}</td>
+          <td data-l="Passages">{{ document.passages }}</td>
           <td><button type="button" class="btn danger" (click)="remove(document)">Supprimer</button></td>
         </tr>
       }
     </tbody>
   </table></div>
-
-  <h2>Nouvelles aux abonnés</h2>
-  @if (news(); as n) {
-    <p>{{ n.subscribers }} abonné(s), {{ n.max }} au maximum par envoi.</p>
-    @if (!n.configured) {
-      <p class="alert">L’envoi d’emails n’est pas configuré : renseignez SMTP_USER et SMTP_PASS sur le serveur.</p>
-    }
-  }
-  <form #newsForm (submit)="$event.preventDefault(); sendNews(newsForm, true)">
-    <label>Objet <input name="subject" required minlength="3" maxlength="120" /></label>
-    <label>Message <textarea name="body" rows="6" dir="auto" required minlength="10" maxlength="5000"></textarea></label>
-    <button type="submit" class="btn ghost" [disabled]="busy() || !news()?.configured">M’envoyer un test</button>
-    <button type="button" class="btn" [disabled]="busy() || !news()?.configured || !news()?.subscribers" (click)="sendNews(newsForm, false)">Envoyer aux abonnés</button>
-  </form>
-  @if (newsMessage()) {
-    <p class="alert ok" role="status">{{ newsMessage() }}</p>
-  }
+}
+}
 }
 </main>
+<app-footer />

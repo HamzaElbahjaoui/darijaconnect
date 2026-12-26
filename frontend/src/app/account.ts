@@ -1,103 +1,212 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { Conversation } from './conversation';
+import { I18n, LOCALES, type Locale } from './i18n';
+import { PasswordField } from './password';
 import { Session } from './session';
-import { Topbar } from './ui';
+import { Sign, type SignMode } from './sign';
+import { Task } from './task';
+import { Footer, Icon, Topbar } from './ui';
 
-interface GoogleId {
-  initialize(options: { client_id: string; callback: (r: { credential: string }) => void }): void;
-  renderButton(element: HTMLElement, options: object): void;
+interface Profile {
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
 }
 
 @Component({
   selector: 'app-account',
-  imports: [RouterLink, Topbar],
+  imports: [Footer, Icon, PasswordField, RouterLink, Sign, Topbar],
   template: `
     <app-topbar />
-    <main class="page narrow">
-      <img src="logo.svg" alt="" width="72" height="72" />
+    <main class="page" [class.sign-page]="!session.user()">
       @if (session.user(); as user) {
-        <h1>Mon compte</h1>
-        <p>Connecté avec <strong>{{ user.email }}</strong></p>
-        <a routerLink="/chat" class="btn">Ouvrir le chat</a>
-        @if (user.admin) {
-          <a routerLink="/admin" class="btn ghost">Administration</a>
+        <header class="me">
+          <span class="medal" aria-hidden="true">{{ (profile()?.name || user.email).charAt(0).toUpperCase() }}</span>
+          <div>
+            <h1>{{ profile()?.name || t('myAccount') }}</h1>
+            <p>{{ user.email }}</p>
+          </div>
+          <div class="links">
+            <a routerLink="/chat" class="btn">{{ t('openChat') }}</a>
+            @if (user.admin) {
+              <a routerLink="/admin" class="btn ghost">{{ t('administration') }}</a>
+            }
+            <button type="button" class="btn ghost" (click)="run(logout)">{{ t('logout') }}</button>
+          </div>
+        </header>
+
+        @if (message()) {
+          <p class="alert" [class.ok]="done()" role="status">{{ message() }}</p>
         }
-        <button type="button" class="btn ghost" (click)="run(logout)">Se déconnecter</button>
-        <button type="button" class="btn ghost" (click)="run(logoutEverywhere)">Déconnecter tous les appareils</button>
-        <hr />
-        <label class="check">
-          <input #news type="checkbox" [checked]="user.newsletter" [disabled]="busy()" (change)="subscribe(news)" />
-          Recevoir par email les nouveautés de DarijaConnect
-        </label>
-        <hr />
-        <button type="button" class="btn danger" (click)="run(clearHistory)">Effacer mon historique</button>
-        <button type="button" class="btn danger" (click)="run(deleteAccount)">Supprimer mon compte</button>
+
+        <div class="cards">
+          <section class="card">
+            <h2><app-icon name="user" /> {{ t('myInfo') }}</h2>
+            @if (profile(); as p) {
+              <form #form (submit)="$event.preventDefault(); saveProfile(form)">
+                <label>{{ t('name') }} <input name="name" maxlength="80" autocomplete="name" dir="auto" [value]="p.name" /></label>
+                <label>{{ t('phone') }} <input name="phone" type="tel" maxlength="20" autocomplete="tel" dir="ltr" placeholder="+212 6…" [value]="p.phone" /></label>
+                <label>{{ t('address') }} <input name="address" maxlength="200" autocomplete="street-address" dir="auto" [value]="p.address" /></label>
+                <label>{{ t('city') }} <input name="city" maxlength="80" autocomplete="address-level2" dir="auto" [value]="p.city" /></label>
+                <p class="hint"><app-icon name="lock" /> {{ t('infoHint') }}</p>
+                <button type="submit" class="btn" [disabled]="busy()">{{ t('save') }}</button>
+              </form>
+            } @else {
+              <p>{{ t('infoMissing') }}</p>
+            }
+          </section>
+
+          <div class="stack">
+            <section class="card">
+              <h2><app-icon name="mail" /> {{ t('emailAddress') }}</h2>
+              @if (user.owner) {
+                <p class="hint">{{ t('ownerEmail') }}</p>
+              } @else if (!newEmail()) {
+                <form (submit)="$event.preventDefault(); askNewEmail(next.value)">
+                  <label>{{ t('newEmail') }} <input #next type="email" required maxlength="254" autocomplete="email" /></label>
+                  <button type="submit" class="btn ghost" [disabled]="busy()">{{ t('getCode') }}</button>
+                </form>
+              } @else {
+                <form (submit)="$event.preventDefault(); confirmEmail(confirmation.value)">
+                  <label>{{ t('codeSent', newEmail()) }}
+                    <input #confirmation class="code" dir="ltr" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" />
+                  </label>
+                  <button type="submit" class="btn" [disabled]="busy()">{{ t('changeEmail') }}</button>
+                  <button type="button" class="btn ghost" (click)="newEmail.set('')">{{ t('cancel') }}</button>
+                </form>
+              }
+              <label>{{ t('emailLang') }}
+                <select [disabled]="busy()" (change)="changeLang($any($event.target).value)">
+                  @for (l of locales; track l.id) { <option [value]="l.id" [selected]="l.id === user.lang">{{ l.label }}</option> }
+                </select>
+              </label>
+              <label class="check">
+                <input #news type="checkbox" [checked]="user.newsletter" [disabled]="busy()" (change)="subscribe(news)" />
+                {{ t('wantNews') }}
+              </label>
+            </section>
+
+            <section class="card">
+              <h2><app-icon name="key" /> {{ t('password') }}</h2>
+              @if (user.hasPassword) {
+                <form #change (submit)="$event.preventDefault(); changePassword(change)">
+                  <input type="hidden" autocomplete="username" [value]="user.email" />
+                  <app-password name="current" [label]="t('currentPassword')" />
+                  <app-password [label]="t('newPassword')" [fresh]="true" />
+                  <button type="submit" class="btn" [disabled]="busy()">{{ t('changePassword') }}</button>
+                </form>
+              } @else if (!codeSent()) {
+                <p>{{ t('googleOnly') }}</p>
+                <button type="button" class="btn ghost" [disabled]="busy()" (click)="askPassword(user.email)">{{ t('createPassword') }}</button>
+              } @else {
+                <form #create (submit)="$event.preventDefault(); createPassword(user.email, create)">
+                  <label>{{ t('codeSent', user.email) }}
+                    <input name="code" class="code" dir="ltr" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" />
+                  </label>
+                  <app-password [label]="t('newPassword')" [fresh]="true" />
+                  <button type="submit" class="btn" [disabled]="busy()">{{ t('savePassword') }}</button>
+                </form>
+              }
+            </section>
+
+            <section class="card">
+              <h2><app-icon name="lock" /> {{ t('security') }}</h2>
+              <button type="button" class="btn ghost" (click)="run(logoutEverywhere)">{{ t('logoutAll') }}</button>
+              <button type="button" class="btn danger" (click)="run(clearHistory)">{{ t('clearHistory') }}</button>
+              <button type="button" class="btn danger" (click)="run(deleteAccount)">{{ t('deleteAccount') }}</button>
+            </section>
+          </div>
+        </div>
       } @else {
-        <h1>Se connecter ou créer un compte</h1>
-        <p>Le compte sert à retrouver vos discussions. Il se crée à la première connexion, sans mot de passe.</p>
-        @if (session.googleClientId()) {
-          <div #google class="google"></div>
-          <p class="or">ou par email</p>
-        }
-        @if (!sentTo()) {
-          <form (submit)="$event.preventDefault(); send(email.value)">
-            <label>Adresse email <input #email type="email" required maxlength="254" autocomplete="email" /></label>
-            <button type="submit" class="btn" [disabled]="busy()">Recevoir un code</button>
-          </form>
-        } @else {
-          <form (submit)="$event.preventDefault(); verify(code.value)">
-            <label>
-              Code à 6 chiffres envoyé à {{ sentTo() }}
-              <input #code class="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" />
-            </label>
-            <button type="submit" class="btn" [disabled]="busy()">Se connecter</button>
-            <button type="button" class="btn ghost" (click)="sentTo.set('')">Changer d’adresse</button>
-          </form>
-        }
-        <p class="hint"><a routerLink="/confidentialite">Ce que nous gardons</a></p>
-      }
-      @if (message()) {
-        <p class="alert" role="alert">{{ message() }}</p>
+        <app-sign [start]="start" />
       }
     </main>
+    <app-footer />
   `,
 })
 export class Account {
   private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
-  private readonly google = viewChild<ElementRef<HTMLElement>>('google');
+  private readonly i18n = inject(I18n);
+  private readonly conversation = inject(Conversation);
+  protected readonly t = this.i18n.t;
   protected readonly session = inject(Session);
-  protected readonly sentTo = signal('');
-  protected readonly busy = signal(false);
-  protected readonly message = signal('');
+  protected readonly locales = LOCALES;
+  protected readonly start: SignMode = inject(ActivatedRoute, { optional: true })?.snapshot?.data['sign'] ?? 'signin';
+  private readonly task = new Task(this.i18n);
+  protected readonly busy = this.task.busy;
+  protected readonly message = this.task.message;
+  protected readonly done = this.task.done;
+  protected readonly run = (action: () => Promise<unknown>) => this.task.run(action);
+  protected readonly codeSent = signal(false);
+  protected readonly profile = signal<Profile | null>(null);
+  protected readonly newEmail = signal('');
 
   constructor() {
+    const connected = computed(() => !!this.session.user());
     effect(() => {
-      const element = this.google()?.nativeElement;
-      const clientId = this.session.googleClientId();
-      if (element && clientId) this.showGoogle(element, clientId);
+      if (!connected()) return this.profile.set(null);
+      this.http.get<Profile>('/api/profile').subscribe({ next: (p) => this.profile.set(p), error: () => undefined });
     });
   }
 
-  send = (email: string) =>
+  askPassword = (email: string) =>
     this.run(async () => {
-      await this.session.requestCode(email.trim());
-      this.sentTo.set(email.trim());
+      await this.session.requestCode(email, 'reset', this.i18n.locale());
+      this.codeSent.set(true);
     });
 
-  verify = (code: string) =>
+  createPassword = (email: string, form: HTMLFormElement) =>
     this.run(async () => {
-      await this.session.verify(this.sentTo(), code.trim());
-      await this.router.navigateByUrl('/chat');
+      const data = new FormData(form);
+      await this.session.setPassword({ email, code: String(data.get('code')).trim(), password: String(data.get('password')), lang: this.i18n.locale() });
+      this.codeSent.set(false);
+      this.task.say(this.t('passwordSaved'));
+    });
+
+  changePassword = (form: HTMLFormElement) =>
+    this.run(async () => {
+      const data = new FormData(form);
+      await this.session.changePassword(String(data.get('current')), String(data.get('password')));
+      form.reset();
+      this.task.say(this.t('passwordSaved'));
+    });
+
+  changeLang = (lang: Locale) =>
+    this.run(async () => {
+      await this.session.changeLang(lang);
+      this.task.say(this.t('saved'));
+    });
+
+  saveProfile = (form: HTMLFormElement) =>
+    this.run(async () => {
+      const profile = Object.fromEntries(new FormData(form)) as unknown as Profile;
+      await firstValueFrom(this.http.put('/api/profile', profile));
+      this.profile.set(profile);
+      this.task.say(this.t('saved'));
+    });
+
+  askNewEmail = (email: string) =>
+    this.run(async () => {
+      await this.session.requestNewEmail(email.trim());
+      this.newEmail.set(email.trim());
+    });
+
+  confirmEmail = (code: string) =>
+    this.run(async () => {
+      await this.session.confirmNewEmail(this.newEmail(), code.trim());
+      this.newEmail.set('');
+      this.task.say(this.t('emailChanged'));
     });
 
   logout = async () => void (await this.session.logout());
 
   logoutEverywhere = async () => {
     await this.session.logoutEverywhere();
-    this.message.set('Tous les appareils sont déconnectés.');
+    this.task.say(this.t('allOut'));
   };
 
   async subscribe(box: HTMLInputElement): Promise<void> {
@@ -106,53 +215,14 @@ export class Account {
   }
 
   clearHistory = async () => {
-    if (!confirm('Effacer toutes vos discussions ?')) return;
+    if (!confirm(this.t('confirmClear'))) return;
     await firstValueFrom(this.http.delete('/api/conversations'));
-    this.message.set('Historique effacé.');
+    this.conversation.start();
+    this.conversation.refresh();
+    this.task.say(this.t('cleared'));
   };
 
   deleteAccount = async () => {
-    if (confirm('Supprimer votre compte et toutes vos discussions ?')) await this.session.deleteAccount();
+    if (confirm(this.t('confirmDelete'))) await this.session.deleteAccount();
   };
-
-  async run(action: () => Promise<void>): Promise<void> {
-    this.busy.set(true);
-    this.message.set('');
-    try {
-      await action();
-    } catch (error) {
-      const e = error as HttpErrorResponse;
-      const detail = e.error?.message;
-      this.message.set(
-        e.status === 429 && !/minute/.test(detail)
-          ? 'Trop d’essais. Attendez une minute.'
-          : e.status === 400
-            ? 'Vérifiez l’adresse ou le code saisi.'
-            : (detail ?? 'Le serveur ne répond pas.'),
-      );
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  // Le script de Google n'est chargé que sur cette page, et seulement si la connexion Google est configurée.
-  private showGoogle(element: HTMLElement, clientId: string): void {
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.onload = () => {
-      const id = (window as unknown as { google: { accounts: { id: GoogleId } } }).google.accounts.id;
-      id.initialize({
-        client_id: clientId,
-        callback: ({ credential }) =>
-          this.run(async () => {
-            await this.session.google(credential);
-            await this.router.navigateByUrl('/chat');
-          }),
-      });
-      id.renderButton(element, { theme: 'outline', size: 'large', text: 'continue_with', locale: 'fr' });
-    };
-    script.onerror = () => this.message.set('Le bouton Google ne se charge pas. Utilisez votre email.');
-    document.head.append(script);
-  }
 }

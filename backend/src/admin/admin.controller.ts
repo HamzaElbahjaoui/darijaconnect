@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Logger, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
 import { TOPICS } from '../chat/catalog.js';
 import { Database } from '../rag/database.js';
-import { assertPublicUrl, CollectError, collectPage, readPdf, saveDocument, today } from '../rag/store.js';
+import { assertPublicUrl, CollectError, collectPage, isRefusing, readPdf, saveDocument, today } from '../rag/store.js';
 import { AddDocumentDto } from './admin.dto.js';
 import { AdminGuard } from '../auth/session.js';
 
@@ -20,7 +20,13 @@ export class AdminController {
          FROM documents d LEFT JOIN chunks c ON c.document_id = d.id
         GROUP BY d.id ORDER BY d.topic, d.title`,
     );
-    return { documents: rows, topics: TOPICS.map(({ id, nameFr }) => ({ id, nameFr })) };
+    return { documents: rows, topics: TOPICS.map(({ id, nameFr, links }) => ({
+        id,
+        nameFr,
+        // Sites officiels du thème ; « refuses » : le site n'accepte pas la collecte, il faut écrire une fiche.
+        links: links.map((l) => ({ ...l, refuses: isRefusing(new URL(l.url).hostname) })),
+      })),
+    };
   }
 
   @Post('documents')

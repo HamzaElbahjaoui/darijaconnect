@@ -35,6 +35,11 @@ export class ChatRequestDto {
   @IsBoolean()
   voice?: boolean;
 
+  // Langue de l'interface, utilisée seulement si la question ne permet pas de la deviner.
+  @IsOptional()
+  @IsIn(['fr', 'ar', 'en'])
+  lang?: 'fr' | 'ar' | 'en';
+
   // Identifiant donné par GET /api/models ; inconnu ou absent : modèle par défaut.
   @IsOptional()
   @IsString()

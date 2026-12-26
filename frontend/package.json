@@ -20,12 +20,14 @@
     "@fontsource-variable/readex-pro": "^6.0.0",
     "@fontsource/el-messiri": "^6.0.0",
     "rxjs": "~7.8.0",
+    "three": "^0.188.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {
     "@angular/build": "^21.2.34",
     "@angular/cli": "^21.2.34",
     "@angular/compiler-cli": "^21.2.0",
+    "@types/three": "^0.188.0",
     "jsdom": "^28.0.0",
     "prettier": "^3.8.1",
     "typescript": "~5.9.2",

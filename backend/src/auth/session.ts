@@ -30,13 +30,25 @@ export class UserGuard implements CanActivate {
   }
 }
 
-// Administration : compte connecté dont l'adresse est dans ADMIN_EMAILS.
+// Administration : propriétaire (ADMIN_EMAILS) ou personne qu'il a ajoutée.
 @Injectable()
 export class AdminGuard extends UserGuard {
   override async canActivate(context: ExecutionContext): Promise<boolean> {
     await super.canActivate(context);
     if (!context.switchToHttp().getRequest<UserRequest>().user.admin) {
       throw new ForbiddenException('Ce compte n’est pas administrateur.');
+    }
+    return true;
+  }
+}
+
+// Gestion des administrateurs : propriétaire seulement.
+@Injectable()
+export class OwnerGuard extends UserGuard {
+  override async canActivate(context: ExecutionContext): Promise<boolean> {
+    await super.canActivate(context);
+    if (!context.switchToHttp().getRequest<UserRequest>().user.owner) {
+      throw new ForbiddenException('Seul le propriétaire gère les administrateurs.');
     }
     return true;
   }

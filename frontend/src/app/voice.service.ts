@@ -2,9 +2,10 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { toWavBase64 } from './audio';
+import { I18n } from './i18n';
 import { hasArabic, toLatin } from './translit';
 
-export type Script = 'arabic' | 'latin' | 'french';
+export type Script = 'arabic' | 'latin' | 'french' | 'english';
 
 interface Recognition {
   lang: string;
@@ -36,6 +37,7 @@ const RATE = 24_000; // son du serveur : PCM 16 bits mono
 @Injectable({ providedIn: 'root' })
 export class VoiceService {
   private readonly http = inject(HttpClient);
+  private readonly t = inject(I18n).t;
   private stopCurrent?: () => void;
 
   readonly recording = signal(false);
@@ -49,6 +51,9 @@ export class VoiceService {
   readonly gender = signal<'f' | 'm'>('f');
   private readonly prepared = new Map<string, string>();
   private context?: AudioContext;
+  private meter?: AnalyserNode;
+  private samples = new Uint8Array(256);
+  private readonly clips = new Map<string, AudioBuffer>();
   private readonly sources = new Set<AudioBufferSourceNode>();
   private request?: AbortController;
   // Sons déjà reçus : réécouter un message ne consomme pas le quota.
@@ -88,7 +93,7 @@ export class VoiceService {
       const text = `${done} ${current}`.trim();
       listener.text(script === 'latin' ? toLatin(text) : text);
     };
-    recognition.lang = script === 'french' ? 'fr-FR' : 'ar-MA';
+    recognition.lang = script === 'french' ? 'fr-FR' : script === 'english' ? 'en-GB' : 'ar-MA';
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.onresult = (e) => {
@@ -103,8 +108,8 @@ export class VoiceService {
     recognition.onerror = ({ error }) => {
       if (error === 'no-speech' || error === 'aborted') return;
       stopped = true;
-      if (error === 'not-allowed') return listener.fail('Micro inaccessible. Autorisez-le dans le navigateur.');
-      if (error === 'audio-capture') return listener.fail('Aucun micro trouvé.');
+      if (error === 'not-allowed') return listener.fail(this.t('micBlocked'));
+      if (error === 'audio-capture') return listener.fail(this.t('noMic'));
       // Service vocal absent ou injoignable : on passe par le serveur.
       recognition.onend = () => undefined;
       this.recording.set(false);
@@ -133,7 +138,7 @@ export class VoiceService {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      return listener.fail('Micro inaccessible. Autorisez-le dans le navigateur.');
+      return listener.fail(this.t('micBlocked'));
     }
     const parts: Blob[] = [];
     const recorder = new MediaRecorder(stream);
@@ -177,13 +182,13 @@ export class VoiceService {
       try {
         const text = await transcribe();
         if (text) listener.text(text);
-        else if (!listener.end) listener.fail('Aucune parole détectée.');
+        else if (!listener.end) listener.fail(this.t('noSpeech'));
         listener.end?.();
       } catch (error) {
         listener.fail(
           error instanceof HttpErrorResponse && error.status === 429
-            ? 'Trop de requêtes. Réessayez dans une minute.'
-            : 'La transcription a échoué. Réessayez.',
+            ? this.t('tooMany')
+            : this.t('transcriptFailed'),
         );
       } finally {
         this.finishing.set(false);
@@ -195,10 +200,10 @@ export class VoiceService {
   }
 
   // Écoute une phrase et s'arrête seule après un silence. Rend '' si personne n'a parlé.
-  hear(onText: (text: string) => void): Promise<string> {
+  hear(onText: (text: string) => void, script: Script = 'arabic'): Promise<string> {
     return new Promise((resolve, reject) => {
       let last = '';
-      this.toggle('arabic', {
+      this.toggle(script, {
         auto: true,
         text: (text) => onText((last = text)),
         fail: (message) => reject(new Error(message)),
@@ -209,8 +214,68 @@ export class VoiceService {
 
   // À appeler pendant un clic : certains navigateurs bloquent sinon le son venant du serveur.
   unlock(): void {
-    this.context ??= typeof AudioContext === 'undefined' ? undefined : new AudioContext();
+    if (!this.context && typeof AudioContext !== 'undefined') {
+      this.context = new AudioContext();
+      // Mesure le son qui sort, pour ouvrir le bec de Bellarj au bon moment.
+      this.meter = this.context.createAnalyser?.();
+      if (this.meter) {
+        this.meter.fftSize = 512;
+        this.meter.connect(this.context.destination);
+      }
+    }
     void this.context?.resume();
+  }
+
+  // Force de la voix en cours, de 0 à 1.
+  level(): number {
+    if (this.sources.size && this.meter) {
+      this.meter.getByteTimeDomainData(this.samples);
+      let sum = 0;
+      for (const x of this.samples) sum += ((x - 128) / 128) ** 2;
+      return Math.min(1, Math.sqrt(sum / this.samples.length) * 5);
+    }
+    // La voix du navigateur ne se mesure pas : on imite le rythme des syllabes.
+    return globalThis.speechSynthesis?.speaking ? 0.25 + 0.3 * Math.abs(Math.sin(performance.now() / 95)) : 0;
+  }
+
+  // Joue une phrase enregistrée. Rend false si elle n'a pas pu être lue.
+  async play(url: string): Promise<boolean> {
+    this.silence();
+    this.unlock();
+    const context = this.context;
+    if (!context) return false;
+    const run = this.run;
+    try {
+      let clip = this.clips.get(url);
+      if (!clip) {
+        const response = await fetch(url);
+        if (!response.ok) return false;
+        clip = await context.decodeAudioData(await response.arrayBuffer());
+        this.clips.set(url, clip);
+      }
+      if (run !== this.run || context.state !== 'running') return false;
+      this.speaking.set(url);
+      await this.sound(context, clip, 0);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (run === this.run) this.speaking.set('');
+    }
+  }
+
+  private sound(context: AudioContext, buffer: AudioBuffer, at: number): Promise<void> {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.meter ?? context.destination);
+    this.sources.add(source);
+    source.start(at);
+    return new Promise((resolve) => {
+      source.onended = () => {
+        this.sources.delete(source);
+        resolve();
+      };
+    });
   }
 
   // Bouton « Écouter » d'un message.
@@ -224,7 +289,7 @@ export class VoiceService {
     const run = this.run;
     try {
       let spoken = text;
-      if (!isFrench(text)) {
+      if (isDarija(text)) {
         spoken = this.prepared.get(text) ?? (await this.post<{ text: string }>('/api/speech/text', text)).text;
         this.prepared.set(text, spoken);
       }
@@ -237,15 +302,15 @@ export class VoiceService {
   }
 
   // Lit un texte déjà prêt pour l'oral. Rend false si aucune voix ne répond.
-  // En darija, la voix du serveur est la plus naturelle ; en français, celle du navigateur suffit.
+  // En darija, la voix du serveur est la plus naturelle ; en français et en anglais, celle du navigateur suffit.
   async say(text: string): Promise<boolean> {
     const run = ++this.run;
     const voice = this.voiceFor(text);
-    const french = isFrench(text);
-    if (french && voice) return this.sayLocally(text, voice, run);
+    const darija = isDarija(text);
+    if (!darija && voice) return this.sayLocally(text, voice, run);
     if ((await this.sayFromServer(text, run)) || run !== this.run) return true;
     if (!voice) return false;
-    this.backup.set(!french);
+    this.backup.set(darija);
     return this.sayLocally(text, voice, run);
   }
 
@@ -260,18 +325,8 @@ export class VoiceService {
     const play = (samples: Int16Array) => {
       const buffer = context.createBuffer(1, samples.length, RATE);
       buffer.getChannelData(0).set(Float32Array.from(samples, (x) => x / 32768));
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(context.destination);
-      this.sources.add(source);
-      last = new Promise((resolve) => {
-        source.onended = () => {
-          this.sources.delete(source);
-          resolve();
-        };
-      });
       next = Math.max(next, context.currentTime + 0.15);
-      source.start(next);
+      last = this.sound(context, buffer, next);
       next += buffer.duration;
     };
 
@@ -292,7 +347,7 @@ export class VoiceService {
       });
       if (!response.ok || !response.body) return false;
       const backup = response.headers.get('Content-Type')?.includes('voice=azure') ?? false;
-      this.backup.set(backup && !isFrench(text));
+      this.backup.set(backup && isDarija(text));
       const reader = response.body.getReader();
       let rest = new Uint8Array(0);
       for (;;) {
@@ -338,7 +393,10 @@ export class VoiceService {
   // Seulement une vraie voix marocaine pour la darija : les autres accents arabes la lisent mal.
   voiceFor(text: string): SpeechSynthesisVoice | undefined {
     const voices = this.voices();
-    if (isFrench(text)) return voices.find((v) => v.lang === 'fr-FR') ?? voices.find((v) => v.lang.startsWith('fr'));
+    if (!isDarija(text)) {
+      const [exact, start] = isEnglish(text) ? ['en-GB', 'en'] : ['fr-FR', 'fr'];
+      return voices.find((v) => v.lang === exact) ?? voices.find((v) => v.lang.startsWith(start));
+    }
     const moroccan = voices.filter((v) => v.lang.replace('_', '-') === 'ar-MA');
     const wanted = this.gender() === 'm' ? /جمال|jamal/i : /منى|mouna/i;
     return moroccan.find((v) => wanted.test(v.name)) ?? moroccan[0];
@@ -389,7 +447,10 @@ function onSilence(stream: MediaStream, done: () => void): () => boolean {
   };
 }
 
-export function isFrench(text: string): boolean {
-  if (hasArabic(text) || /[a-z][379]|[379][a-z]|\b(dyal|bach|khass\w*|wach|chno|fin|ghadi|kayn\w*|3nd\w*)\b/i.test(text)) return false;
-  return true;
+export function isDarija(text: string): boolean {
+  return hasArabic(text) || /[a-z][379]|[379][a-z]|\b(dyal|bach|khass\w*|wach|chno|fin|ghadi|kayn\w*|3nd\w*)\b/i.test(text);
+}
+
+export function isEnglish(text: string): boolean {
+  return (text.match(/\b(the|you|your|is|are|and|with|of|to|for|at|can|need)\b/gi)?.length ?? 0) >= 2;
 }

@@ -42,6 +42,34 @@ describe('detectLang', () => {
   });
 });
 
+describe('anglais', () => {
+  it.each([
+    'Where can I renew my driving licence?',
+    'How much is the tram in Casablanca?',
+    'Hello!',
+    'What documents do I need for a passport',
+    'I had a problem with my national card',
+  ])('reconnaît %s', (text) => expect(detectLang(text)).toBe('en'));
+
+  it.each([
+    ['Quel est le prix du train Casablanca Rabat ?', 'fr'],
+    ['Documents pour la carte nationale', 'fr'],
+    ['chhal taman dyal tran', 'arabizi'],
+    ['fin n7ett dossier dyal lpermis', 'arabizi'],
+  ])('ne prend pas « %s » pour de l’anglais', (text, lang) => expect(detectLang(text)).toBe(lang));
+
+  it('suit la langue de l’interface quand le message ne dit rien', () => {
+    expect(detectLang('CNIE', undefined, 'en')).toBe('en');
+    expect(detectLang('CNIE', undefined, 'ar')).toBe('ar');
+    expect(detectLang('CNIE')).toBe('fr');
+  });
+
+  it('retrouve le service', () => {
+    expect(matchTopics('How do I get a birth certificate?').map((t) => t.id)).toEqual(['etat_civil']);
+    expect(matchTopics('renew my driving licence').map((t) => t.id)).toEqual(['permis_vehicule']);
+  });
+});
+
 describe('detectLang avec historique', () => {
   it('garde la langue précédente quand le message ne dit rien', () => {
     expect(detectLang('ok', 'salam')).toBe('arabizi');

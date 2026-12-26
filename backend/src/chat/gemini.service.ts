@@ -32,6 +32,7 @@ ${TOPICS.map((t) => `- ${t.id} : ${t.nameFr}`).join('\n')}
 // La langue est décidée par le serveur et placée en tête : sinon le modèle répond en darija à tout.
 const LANG_RULE: Record<Lang, string> = {
   fr: 'RÈGLE ABSOLUE : réponds uniquement en français, sans aucun mot de darija ni d’arabe.',
+  en: 'RÈGLE ABSOLUE : la question est en anglais. Réponds uniquement en anglais simple et clair, même si les SOURCES sont en français ou en arabe. Garde les noms officiels des services et des documents, suivis si besoin d’une courte explication en anglais.',
   ar: `RÈGLE ABSOLUE : réponds en lettres arabes, dans la langue de la question : arabe standard si elle est
 en arabe standard, sinon une vraie darija marocaine, comme on parle à Casablanca, même si les SOURCES sont en
 arabe standard ou en français : reformule-les, ne recopie pas leurs tournures.
@@ -131,7 +132,7 @@ export class GeminiService {
           role: 'user',
           parts: [
             {
-              text: `Transcris fidèlement cet enregistrement. La darija marocaine s'écrit ${writing} ; le français reste en lettres françaises. Ne traduis pas, ne réponds pas à la question, ne commente pas. Si tu n'entends aucune parole, réponds exactement [vide].`,
+              text: `Transcris fidèlement cet enregistrement. La darija marocaine s'écrit ${writing} ; le français et l'anglais restent dans leur écriture. Ne traduis pas, ne réponds pas à la question, ne commente pas. Si tu n'entends aucune parole, réponds exactement [vide].`,
             },
             { inlineData: { mimeType, data: audio } },
           ],

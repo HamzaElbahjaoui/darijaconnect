@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Account } from './account';
 import { Chat } from './chat';
+import { I18n } from './i18n';
 
 async function setup<T>(component: new () => T, user: object | null = null) {
   await TestBed.configureTestingModule({
@@ -21,6 +22,9 @@ async function setup<T>(component: new () => T, user: object | null = null) {
   await fixture.whenStable();
   return { fixture, http, el: fixture.nativeElement as HTMLElement };
 }
+
+// Le navigateur de test est en anglais : on fixe la langue de l'interface.
+beforeEach(() => localStorage.setItem('dc_langue', 'fr'));
 
 describe('Chat', () => {
   it('range les modèles par consommation, sous le champ de texte', async () => {
@@ -79,16 +83,59 @@ describe('Chat', () => {
   });
 });
 
-describe('Account', () => {
-  it('demande l’email puis le code', async () => {
-    const { fixture, http, el } = await setup(Account);
-
-    const done = fixture.componentInstance.send('a@b.ma');
-    http.expectOne('/api/auth/code').flush(null);
-    await done;
+describe('Compte', () => {
+  const fill = (el: HTMLElement, values: Record<string, string>) => {
+    for (const [name, value] of Object.entries(values)) el.querySelector<HTMLInputElement>(`input[name=${name}]:not([type=radio])`)!.value = value;
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+  };
+  const press = async (fixture: { whenStable(): Promise<unknown> }, el: HTMLElement, text: string) => {
+    [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === text)!.click();
     await fixture.whenStable();
+  };
 
+  it('inscrit avec un mot de passe, puis vérifie l’adresse par un code', async () => {
+    const { fixture, http, el } = await setup(Account);
+    await press(fixture, el, 'Créer un compte');
+    expect(el.querySelectorAll('.choice input')).toHaveLength(3);
+
+    fill(el, { name: 'Sara', email: 'a@b.ma', password: 'cigogne-verte' });
+    const ask = http.expectOne('/api/auth/code');
+    expect(ask.request.body).toEqual({ email: 'a@b.ma', purpose: 'signup', lang: 'fr', password: 'cigogne-verte' });
+    ask.flush(null);
+    await fixture.whenStable();
     expect(el.textContent).toContain('a@b.ma');
-    expect(el.querySelector('input.code')).not.toBeNull();
+
+    fill(el, { code: '123456' });
+    expect(http.expectOne('/api/auth/password').request.body).toEqual({ email: 'a@b.ma', code: '123456', password: 'cigogne-verte', lang: 'fr', name: 'Sara' });
+    expect(JSON.stringify(localStorage)).not.toContain('cigogne');
+  });
+
+  it('se connecte sans code, et traduit l’erreur', async () => {
+    const { fixture, http, el } = await setup(Account);
+    fill(el, { email: 'a@b.ma', password: 'faux' });
+    http.expectNone('/api/auth/code');
+    http.expectOne('/api/auth/login').flush({ message: 'Email ou mot de passe incorrect.' }, { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+    expect(el.querySelector('.alert')!.textContent).toContain('incorrect');
+    TestBed.inject(I18n).use('en');
+    fill(el, { email: 'a@b.ma', password: 'faux' });
+    http.expectOne('/api/auth/login').flush({ message: 'Email ou mot de passe incorrect.' }, { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+    expect(el.querySelector('.alert')!.textContent).toContain('Wrong email or password');
+  });
+
+  it('change le mot de passe d’un compte qui en a un, et en propose un aux autres', async () => {
+    const { http, el } = await setup(Account, { email: 'a@b.ma', admin: true, owner: true, hasPassword: true, lang: 'fr' });
+    http.match('/api/profile');
+    const form = el.querySelector<HTMLInputElement>('input[name=current]')!.form!;
+    form.querySelector<HTMLInputElement>('input[name=current]')!.value = 'cigogne-verte';
+    form.querySelector<HTMLInputElement>('input[name=password]')!.value = 'cigogne-bleue';
+    form.dispatchEvent(new Event('submit'));
+    expect(http.expectOne('/api/auth/password').request.body).toEqual({ current: 'cigogne-verte', password: 'cigogne-bleue' });
+
+    TestBed.resetTestingModule();
+    const google = await setup(Account, { email: 'g@b.ma', admin: false, hasPassword: false, lang: 'fr' });
+    expect(google.el.querySelector('input[name=current]')).toBeNull();
+    expect(google.el.textContent).toContain('Créer un mot de passe');
   });
 });

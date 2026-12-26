@@ -54,7 +54,7 @@ export class ChatController {
   @Get('services')
   services() {
     const pick = (level: 1 | 2) =>
-      TOPICS.filter((t) => t.level === level).map(({ id, nameFr, nameAr }) => ({ id, nameFr, nameAr }));
+      TOPICS.filter((t) => t.level === level).map(({ id, nameFr, nameAr, nameEn }) => ({ id, nameFr, nameAr, nameEn }));
     return { covered: pick(1), orientation: pick(2) };
   }
 
@@ -100,7 +100,7 @@ export class ChatController {
     const question = maskSensitive(body.message);
     const history = (body.history ?? []).map((m) => ({ role: m.role, text: maskSensitive(m.text).text }));
     const previous = history.findLast((m) => m.role === 'user')?.text;
-    const written = detectLang(question.text, previous);
+    const written = detectLang(question.text, previous, body.lang);
     // Une voix ne sait pas lire la darija en lettres latines.
     const lang = body.voice && written === 'arabizi' ? 'ar' : written;
     const base = { question: question.text, masked: question.masked, verified: false as const };
@@ -158,6 +158,7 @@ const BELOW: Record<Lang, string> = {
   fr: 'le lien ci-dessous',
   ar: 'الرابط اللي لتحت',
   arabizi: 'lien li lta7t',
+  en: 'the link below',
 };
 
 function removeUnknownSites(answer: string, lang: Lang, sources: OfficialLink[]): string {

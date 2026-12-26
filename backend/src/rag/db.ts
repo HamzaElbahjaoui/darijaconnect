@@ -31,6 +31,20 @@ CREATE TABLE IF NOT EXISTS users (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS newsletter boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS profile text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS lang text NOT NULL DEFAULT 'fr';
+CREATE TABLE IF NOT EXISTS login_attempts (
+  email_hash text PRIMARY KEY,
+  attempts integer NOT NULL,
+  since timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admins (
+  email text PRIMARY KEY,
+  added_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS login_codes (
   email text PRIMARY KEY,
   code_hash text NOT NULL,

@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsEmail, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import type { CookieOptions, Request, Response } from 'express';
 import { AuthService, type Login, SESSION_DAYS } from './auth.service.js';
+import { MAIL_LANGS, type MailLang } from './mail-texts.js';
 import { COOKIE, DEVICE_COOKIE, readCookie, sessionToken, UserGuard, type UserRequest } from './session.js';
 
 class EmailDto {
@@ -16,7 +17,60 @@ class CodeDto extends EmailDto {
   code!: string;
 }
 
-class GoogleDto {
+class LangDto {
+  @IsIn(MAIL_LANGS)
+  lang!: MailLang;
+}
+
+class AskCodeDto extends EmailDto {
+  @IsIn(['signup', 'reset'])
+  purpose!: 'signup' | 'reset';
+
+  // À l'inscription : vérifié tout de suite, jamais gardé avant le code.
+  @IsOptional()
+  @IsString()
+  @Length(8, 128)
+  password?: string;
+
+  @IsIn(MAIL_LANGS)
+  lang!: MailLang;
+}
+
+class LoginDto extends EmailDto {
+  @IsString()
+  @MaxLength(128)
+  password!: string;
+}
+
+class SetPasswordDto extends CodeDto {
+  @IsString()
+  @Length(8, 128)
+  password!: string;
+
+  @IsIn(MAIL_LANGS)
+  lang!: MailLang;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  name?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  newsletter?: boolean;
+}
+
+class ChangePasswordDto {
+  @IsString()
+  @MaxLength(128)
+  current!: string;
+
+  @IsString()
+  @Length(8, 128)
+  password!: string;
+}
+
+class GoogleDto extends LangDto {
   @IsString()
   @MaxLength(4096)
   credential!: string;
@@ -40,7 +94,14 @@ export class AuthController {
   async me(@Req() request: Request) {
     const user = await this.auth.userFor(sessionToken(request));
     return {
-      user: user ? { email: user.email, admin: user.admin, newsletter: user.newsletter } : null,
+      user: user ? {
+            email: user.email,
+            admin: user.admin,
+            owner: user.owner,
+            newsletter: user.newsletter,
+            lang: user.lang,
+            hasPassword: user.hasPassword,
+          } : null,
       googleClientId: process.env.GOOGLE_CLIENT_ID || null,
     };
   }
@@ -48,22 +109,46 @@ export class AuthController {
   @Post('code')
   @HttpCode(204)
   @Throttle(STRICT)
-  async code(@Body() body: EmailDto) {
-    await this.auth.requestCode(body.email);
+  async code(@Body() body: AskCodeDto) {
+    if (body.password) this.auth.refuseWeak(body.password, body.email);
+    await this.auth.requestCode(body.email, body.purpose, body.lang);
   }
 
-  @Post('verify')
-  @HttpCode(204)
+  // Inscription terminée ou mot de passe remplacé, puis connexion.
+  @Post('password')
+  @HttpCode(200)
   @Throttle(STRICT)
-  async verify(@Body() body: CodeDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
-    this.open(response, await this.auth.verifyCode(body.email, body.code, readCookie(request, DEVICE_COOKIE)));
+  async setPassword(@Body() body: SetPasswordDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    return this.open(response, await this.auth.setPassword(body, readCookie(request, DEVICE_COOKIE)));
+  }
+
+  @Post('login')
+  @HttpCode(200)
+  @Throttle(STRICT)
+  async login(@Body() body: LoginDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    return this.open(response, await this.auth.loginWithPassword(body.email, body.password, readCookie(request, DEVICE_COOKIE)));
   }
 
   @Post('google')
-  @HttpCode(204)
+  @HttpCode(200)
   @Throttle(STRICT)
   async google(@Body() body: GoogleDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
-    this.open(response, await this.auth.loginWithGoogle(body.credential, readCookie(request, DEVICE_COOKIE)));
+    return this.open(response, await this.auth.loginWithGoogle(body.credential, body.lang, readCookie(request, DEVICE_COOKIE)));
+  }
+
+  @Put('password')
+  @HttpCode(204)
+  @UseGuards(UserGuard)
+  @Throttle(STRICT)
+  async changePassword(@Body() body: ChangePasswordDto, @Req() request: UserRequest) {
+    await this.auth.changePassword(request.user, body.current, body.password, sessionToken(request));
+  }
+
+  @Put('lang')
+  @HttpCode(204)
+  @UseGuards(UserGuard)
+  async lang(@Body() body: LangDto, @Req() request: UserRequest) {
+    await this.auth.changeLang(request.user, body.lang);
   }
 
   @Post('logout')
@@ -81,6 +166,22 @@ export class AuthController {
     response.clearCookie(COOKIE, cookie());
   }
 
+  @Post('email')
+  @HttpCode(204)
+  @UseGuards(UserGuard)
+  @Throttle(STRICT)
+  async newEmail(@Body() body: EmailDto, @Req() { user }: UserRequest) {
+    await this.auth.requestCode(body.email, 'change', user.lang);
+  }
+
+  @Post('email/verify')
+  @HttpCode(204)
+  @UseGuards(UserGuard)
+  @Throttle(STRICT)
+  async changeEmail(@Body() body: CodeDto, @Req() request: UserRequest) {
+    await this.auth.changeEmail(request.user, body.email, body.code);
+  }
+
   @Delete('account')
   @HttpCode(204)
   @UseGuards(UserGuard)
@@ -90,8 +191,9 @@ export class AuthController {
     response.clearCookie(COOKIE, cookie());
   }
 
-  private open(response: Response, { token, device }: Login) {
+  private open(response: Response, { token, device, created }: Login) {
     response.cookie(COOKIE, token, { ...cookie(), maxAge: SESSION_DAYS * 86_400_000 });
     response.cookie(DEVICE_COOKIE, device, { ...cookie(), maxAge: 365 * 86_400_000 });
+    return { created };
   }
 }

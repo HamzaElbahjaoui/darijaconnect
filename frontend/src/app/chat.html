@@ -1,125 +1,105 @@
 <div class="chat">
   <aside [class.open]="menu()" id="menu">
     <app-brand />
-    <button type="button" class="btn new" (click)="newChat()"><app-icon name="plus" /> Nouvelle discussion</button>
+    <button type="button" class="btn new" (click)="newChat()"><app-icon name="plus" /> {{ t('newChat') }}</button>
     @if (session.user(); as user) {
-      <nav aria-label="Mes discussions">
-        @for (c of conversations(); track c.id) {
-          <div class="conversation" [class.current]="c.id === conversationId()">
+      <nav [attr.aria-label]="t('myChats')">
+        @for (c of conversation.saved(); track c.id) {
+          <div class="conversation" [class.current]="c.id === conversation.id()">
             <button type="button" dir="auto" (click)="open(c)">{{ c.title }}</button>
-            <button type="button" class="icon" [attr.aria-label]="'Supprimer ' + c.title" (click)="remove(c)"><app-icon name="trash" /></button>
+            <button type="button" class="icon" [attr.aria-label]="t('delete') + ' : ' + c.title" (click)="conversation.remove(c)"><app-icon name="trash" /></button>
           </div>
         } @empty {
-          <p class="hint">Vos discussions apparaîtront ici.</p>
+          <p class="hint">{{ t('noChats') }}</p>
         }
       </nav>
-      <a routerLink="/connexion" class="who"><app-icon name="user" /> <span>{{ user.email }}</span></a>
+      <a routerLink="/connexion" class="who">
+        <span class="medal" aria-hidden="true">{{ user.email.charAt(0).toUpperCase() }}</span>
+        <span class="who-text"><strong>{{ t('goAccount') }}</strong><small dir="ltr">{{ user.email }}</small></span>
+      </a>
     } @else {
-      <p class="hint">Sans compte, cette discussion n’est pas enregistrée.</p>
-      <a routerLink="/connexion" class="btn ghost">Garder mon historique</a>
+      <p class="hint">{{ t('notSaved') }}</p>
+      <a routerLink="/inscription" class="btn ghost">{{ t('keepHistory') }}</a>
+      <a routerLink="/connexion" class="hint">{{ t('haveAccount') }}</a>
+      <div class="gap"></div>
     }
-    <a routerLink="/confidentialite" class="hint"><app-icon name="lock" /> Confidentialité</a>
+    @if (conversation.messages().length) { <div class="chat-perch" data-perch="fixed"></div> }
+    <div class="prefs-row"><app-prefs /></div>
+    <a routerLink="/confidentialite" class="hint"><app-icon name="lock" /> {{ t('privacy') }}</a>
   </aside>
   @if (menu()) {
-    <button type="button" class="veil" aria-label="Fermer le menu" (click)="menu.set(false)"></button>
+    <button type="button" class="veil" [attr.aria-label]="t('closeMenu')" (click)="menu.set(false)"></button>
   }
 
   <section class="talk">
     <header>
-      <button type="button" class="icon" aria-label="Ouvrir le menu" aria-controls="menu" [attr.aria-expanded]="menu()" (click)="menu.set(true)">
+      <button type="button" class="icon" [attr.aria-label]="t('openMenu')" aria-controls="menu" [attr.aria-expanded]="menu()" (click)="menu.set(true)">
         <app-icon name="menu" />
       </button>
       <app-brand />
+      <!-- Toujours là : sans lui, sur téléphone, Bellarj se poserait sur le bouton d'envoi. -->
+      <div class="head-perch" data-perch="fixed"></div>
     </header>
 
-    <main #thread aria-live="polite">
-      @for (message of messages(); track $index; let i = $index) {
-        @if (message.role === 'user') {
-          <p class="bubble user" dir="auto">{{ message.text }}</p>
-        } @else {
-          <article class="bubble">
-            <p dir="auto">{{ shown(message) }}</p>
-            @if (message.sources?.length) {
-              <div class="sources" [class.official]="message.kind === 'sourced'">
-                <strong>
-                  @switch (message.kind) {
-                    @case ('sourced') { D’après }
-                    @case ('orientation') { Site officiel }
-                    @default { Pas de passage officiel trouvé. À vérifier sur }
-                  }
-                </strong>
-                @for (source of message.sources; track source.url) {
-                  <a [href]="source.url" target="_blank" rel="noopener noreferrer" dir="auto">
-                    <app-icon name="link" /> {{ source.title }}
-                    @if (source.date) { <small>consulté le {{ source.date }}</small> }
-                  </a>
-                }
-              </div>
-            }
-            <div class="actions">
-              @if (hasArabic(message.text)) {
-                <button type="button" (click)="toggleLatin(i)">{{ message.latin ? 'بالحروف العربية' : 'Lettres latines' }}</button>
-              }
-              <button type="button" (click)="voice.read(message.text)">
-                <app-icon name="sound" /> {{ voice.speaking() === message.text ? 'Arrêter' : 'Écouter' }}
-              </button>
-              @if (voice.failed() === message.text) { <span role="status">Voix indisponible pour le moment</span> }
-              <small>{{ modelName(message.model) }}</small>
-            </div>
-          </article>
-        }
-      } @empty {
+    <main>
+      <app-thread>
         <div class="empty">
-          <img src="logo.svg" alt="" width="88" height="88" />
-          <h1 lang="ar" dir="rtl">شنو بغيتي تعرف؟</h1>
-          <p>Posez une question sur une démarche, en darija, en arabe ou en français.</p>
+          <div class="empty-perch" data-perch="fixed"></div>
+          <h1>{{ t('chatHello') }}</h1>
+          <p>{{ t('chatIntro') }}</p>
           @for (example of examples; track example) {
             <button type="button" dir="auto" (click)="send(example)">{{ example }}</button>
           }
         </div>
-      }
-      @if (loading()) {
-        <p class="bubble typing" role="status">DarijaConnect écrit <i></i><i></i><i></i></p>
-      }
+      </app-thread>
     </main>
 
-    @if (notice()) { <p class="alert ok" role="status">{{ notice() }}</p> }
-    @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
+    @if (conversation.notice()) { <p class="alert ok" role="status">{{ conversation.notice() }}</p> }
+    @if (conversation.error() || models.failed()) { <p class="alert" role="alert">{{ conversation.error() || t('serverDown') }}</p> }
 
-    <form class="composer" [class.live]="voice.recording()" (submit)="$event.preventDefault(); send(box)">
-      <textarea #box rows="2" maxlength="1000" dir="auto" aria-label="Votre question"
-        [placeholder]="voice.recording() ? 'Parlez, le texte s’écrit ici…' : 'اكتب سؤالك… / Posez votre question…'"
-        (keydown.enter)="onEnter($event, box)"></textarea>
-      <div class="controls">
-        <select aria-label="Modèle d’IA" (change)="model.set($any($event.target).value)">
-          @for (group of groups(); track group.id) {
-            <optgroup [label]="group.label">
-              @for (m of group.models; track m.id) {
-                <option [value]="m.id" [selected]="m.id === model()">{{ m.label }}{{ m.recommended ? ' (conseillé)' : '' }}</option>
-              }
-            </optgroup>
-          }
-        </select>
-        @if (voice.canRecord) {
-          <select aria-label="Langue de la dictée" [disabled]="voice.recording()" (change)="script.set($any($event.target).value)">
-            <option value="arabic">Dictée : عربية</option>
-            <option value="latin">Dictée : darija latine</option>
-            <option value="french">Dictée : français</option>
+    @if (guide.talking()) {
+      <app-talk-bar class="composer" />
+    } @else {
+      <form class="composer" [class.live]="voice.recording()" (submit)="$event.preventDefault(); send(box)">
+        <textarea #box rows="2" maxlength="1000" dir="auto" [attr.aria-label]="t('yourQuestion')"
+          [placeholder]="t(voice.recording() ? 'speakNow' : 'typeHere')" (keydown.enter)="onEnter($event, box)"></textarea>
+        <div class="controls">
+          <button type="button" class="icon tune" [attr.aria-expanded]="tuning()" [attr.aria-label]="t('chatSettings')" [title]="t('chatSettings')" (click)="tuning.set(!tuning())"><app-icon name="settings" /></button>
+          <div class="settings" [class.open]="tuning()">
+          <select [attr.aria-label]="t('model')" (change)="conversation.model.set($any($event.target).value)">
+            @for (group of groups(); track group.id) {
+              <optgroup [label]="t(group.label)">
+                @for (m of group.models; track m.id) {
+                  <option [value]="m.id" [selected]="m.id === conversation.model()">{{ m.recommended ? t('advised', m.label) : m.label }}</option>
+                }
+              </optgroup>
+            }
           </select>
-          <button type="button" class="icon mic" [class.on]="voice.recording()" [disabled]="voice.finishing()"
-            [attr.aria-label]="voice.recording() ? 'Arrêter la dictée' : 'Dicter'" (click)="record(box)">
-            <app-icon [name]="voice.recording() ? 'stop' : 'mic'" />
+          @if (voice.canRecord) {
+            <select [attr.aria-label]="t('dictationLang')" [disabled]="voice.recording()" (change)="script.set($any($event.target).value)">
+              <option value="arabic" [selected]="script() === 'arabic'">{{ t('dictArabic') }}</option>
+              <option value="latin" [selected]="script() === 'latin'">{{ t('dictLatin') }}</option>
+              <option value="french" [selected]="script() === 'french'">{{ t('dictFrench') }}</option>
+              <option value="english" [selected]="script() === 'english'">{{ t('dictEnglish') }}</option>
+            </select>
+          }
+          </div>
+          <button type="button" class="icon voice-switch" [attr.aria-pressed]="guide.sound()" [attr.aria-label]="t(guide.sound() ? 'soundOff' : 'soundOn')" [title]="t(guide.sound() ? 'soundOff' : 'soundOn')" (click)="guide.toggleSound()">
+            <app-icon [name]="guide.sound() ? 'sound' : 'mute'" />
           </button>
-          <button type="button" class="btn ghost talk-button" [disabled]="loading() || voice.recording()" (click)="talking.set(true)">
-            <app-icon name="talk" /> <span>Parler</span>
-          </button>
-        }
-        <button type="submit" class="btn send" [disabled]="loading()" aria-label="Envoyer"><app-icon name="send" /></button>
-      </div>
-    </form>
-    <p class="fine">Prototype académique, sans lien avec une administration. N’écrivez et ne dictez aucune donnée personnelle.</p>
+          @if (voice.canRecord) {
+            <button type="button" class="icon mic" [class.on]="voice.recording()" [disabled]="voice.finishing()"
+              [attr.aria-label]="t(voice.recording() ? 'stopDictation' : 'dictate')" (click)="record(box)">
+              <app-icon [name]="voice.recording() ? 'stop' : 'mic'" />
+            </button>
+            <button type="button" class="btn ghost talk-button" [disabled]="conversation.loading() || voice.recording()" (click)="guide.startTalk()">
+              <app-icon name="talk" /> <span>{{ t('talkToHim') }}</span>
+            </button>
+          }
+          <button type="submit" class="btn send" [disabled]="conversation.loading()" [attr.aria-label]="t('send')"><app-icon name="send" /></button>
+        </div>
+      </form>
+    }
+    <p class="fine">{{ t('chatNote') }}</p>
   </section>
 </div>
-@if (talking()) {
-  <app-assistant [ask]="askAloud" (closed)="talking.set(false)" />
-}

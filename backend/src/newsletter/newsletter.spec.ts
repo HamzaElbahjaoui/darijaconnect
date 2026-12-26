@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import type { MailService } from '../auth/mail.service.js';
 import type { UserRequest } from '../auth/session.js';
 import type { Database } from '../rag/database.js';
-import { MAX_RECIPIENTS, NewsletterController, unsubscribeToken } from './newsletter.controller.js';
+import { compose, MAX_RECIPIENTS, NewsletterController, unsubscribeToken } from './newsletter.controller.js';
 
 const admin = { user: { id: 'chef', email: 'chef@exemple.ma' } } as UserRequest;
 const body = { subject: 'Nouveautés', text: 'Bonjour à tous.', test: false };
@@ -44,5 +44,10 @@ describe('newsletter', () => {
     expect(query).not.toHaveBeenCalled();
     await controller.unsubscribe({ u: '1', t: unsubscribeToken('1') });
     expect(query).toHaveBeenCalledOnce();
+  });
+
+  it('accepte une image PNG ou JPEG seulement', () => {
+    expect(compose({ ...body, image: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') }).picture?.type).toBe('image/png');
+    expect(() => compose({ ...body, image: Buffer.from('<svg/>').toString('base64') })).toThrow(BadRequestException);
   });
 });

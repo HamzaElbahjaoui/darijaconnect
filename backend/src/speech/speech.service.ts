@@ -1,5 +1,5 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { detectLang } from '../chat/catalog.js';
+import { detectLang, type Lang } from '../chat/catalog.js';
 import { GeminiService } from '../chat/gemini.service.js';
 import { numbersIn, toSpoken } from './spoken.js';
 
@@ -29,7 +29,7 @@ export class SpeechService {
 
   async prepare(text: string): Promise<string> {
     if (hasArabic(text)) return toSpoken(text);
-    if (detectLang(text) === 'fr') return text;
+    if (!isDarija(detectLang(text))) return text;
     const arabic = await this.gemini.rewrite(ARABIC_SCRIPT, text);
     // Un prix ou un délai changé serait pire que le silence.
     if (numbersIn(arabic).join() !== numbersIn(text).join()) throw new ServiceUnavailableException('Lecture impossible.');
@@ -37,18 +37,18 @@ export class SpeechService {
   }
 
   async synthesize(text: string, male = false): Promise<Audio> {
-    const french = detectLang(text) === 'fr';
+    const lang = detectLang(text);
     // Chaque modèle a son propre petit quota gratuit par jour : on passe au suivant quand il est vide.
     const models = (process.env.GEMINI_TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts,gemini-3.8-flash-lite-tts').split(',');
     const attempts: [string, Audio['voice'], () => AsyncGenerator<Buffer>][] = models.map((m) => [
       m.trim(),
       'google',
-      () => google(m.trim(), text, french, male),
+      () => google(m.trim(), text, lang, male),
     ]);
     if (process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION) {
-      const last: (typeof attempts)[number] = ['azure', 'azure', () => azure(text, french, male)];
-      // En français, Azure suffit : le quota Google est gardé pour la darija.
-      if (french) attempts.unshift(last);
+      const last: (typeof attempts)[number] = ['azure', 'azure', () => azure(text, lang, male)];
+      // En français et en anglais, Azure suffit : le quota Google est gardé pour la darija.
+      if (!isDarija(lang)) attempts.unshift(last);
       else attempts.push(last);
     }
 
@@ -101,12 +101,19 @@ async function* open(url: string, headers: Record<string, string>, body: string)
   }
 }
 
+const isDarija = (lang: Lang) => lang === 'ar' || lang === 'arabizi';
+
+const AZURE_VOICES = {
+  ar: ['ar-MA-MounaNeural', 'ar-MA-JamalNeural'],
+  fr: ['fr-FR-DeniseNeural', 'fr-FR-HenriNeural'],
+  en: ['en-GB-SoniaNeural', 'en-GB-RyanNeural'],
+};
+
 const xml = (text: string) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
-async function* azure(text: string, french: boolean, male: boolean): AsyncGenerator<Buffer> {
-  const [lang, voice] = french
-    ? ['fr-FR', male ? 'fr-FR-HenriNeural' : 'fr-FR-DeniseNeural']
-    : ['ar-MA', male ? 'ar-MA-JamalNeural' : 'ar-MA-MounaNeural'];
+async function* azure(text: string, language: Lang, male: boolean): AsyncGenerator<Buffer> {
+  const voice = AZURE_VOICES[isDarija(language) ? 'ar' : (language as 'fr' | 'en')][male ? 1 : 0];
+  const lang = voice.slice(0, 5);
   const chunks = open(
     `https://${process.env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`,
     {
@@ -120,9 +127,9 @@ async function* azure(text: string, french: boolean, male: boolean): AsyncGenera
   for await (const chunk of chunks) yield Buffer.from(chunk);
 }
 
-async function* google(model: string, text: string, french: boolean, male: boolean): AsyncGenerator<Buffer> {
+async function* google(model: string, text: string, lang: Lang, male: boolean): AsyncGenerator<Buffer> {
   // Les voix 3.8 lisent la consigne à voix haute : elles reçoivent seulement le texte.
-  const prompt = french || model.includes('3.8') ? text : `${STYLE}\n${text}`;
+  const prompt = !isDarija(lang) || model.includes('3.8') ? text : `${STYLE}\n${text}`;
   const chunks = open(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
     { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },

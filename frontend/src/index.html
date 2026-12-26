@@ -4,9 +4,17 @@
   <meta charset="utf-8">
   <title>DarijaConnect</title>
   <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="Les démarches publiques marocaines expliquées en darija, en arabe et en français, avec les sources officielles.">
   <meta name="theme-color" content="#0d5c46">
+  <script>
+    // Thème et sens de lecture appliqués avant l'affichage, pour éviter un éclair.
+    try {
+      var root = document.documentElement, theme = localStorage.getItem('dc_theme');
+      root.dataset.theme = theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      if ((localStorage.getItem('dc_langue') || navigator.language.slice(0, 2)) === 'ar') root.dir = 'rtl';
+    } catch (e) {}
+  </script>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
 </head>
 <body>

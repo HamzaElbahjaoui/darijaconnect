@@ -1,6 +1,9 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
-import { Topbar } from './ui';
+import { RouterLink } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { AdminNews } from './admin-news';
+import { AdminUsers } from './admin-users';
+import { Footer, Icon, Topbar } from './ui';
 
 interface Document {
   id: number;
@@ -13,40 +16,52 @@ interface Document {
   passages: number;
 }
 
+interface Topic {
+  id: string;
+  nameFr: string;
+  links: { title: string; url: string; refuses: boolean }[];
+}
+
 type Mode = 'page' | 'text' | 'pdf';
 
 // Page /admin : alimenter le corpus sans toucher au code. Réservée aux comptes de ADMIN_EMAILS.
 @Component({
   selector: 'app-admin',
-  imports: [Topbar],
+  imports: [AdminNews, AdminUsers, Footer, Icon, RouterLink, Topbar],
   templateUrl: './admin.html',
 })
 export class Admin {
   private readonly http = inject(HttpClient);
 
+  protected readonly tabs = [
+    { id: 'sources', label: 'Sources' },
+    { id: 'users', label: 'Utilisateurs' },
+    { id: 'news', label: 'Nouveautés par email' },
+  ] as const;
+  protected readonly tab = signal<(typeof this.tabs)[number]['id']>('sources');
   protected readonly connected = signal(false);
   protected readonly documents = signal<Document[]>([]);
-  protected readonly topics = signal<{ id: string; nameFr: string }[]>([]);
+  protected readonly topics = signal<Topic[]>([]);
+  // Thèmes sans source en premier : ce sont eux qu'il faut compléter.
+  protected readonly coverage = computed(() =>
+    this.topics()
+      .map((topic) => ({ ...topic, count: this.documents().filter((d) => d.topic === topic.id).length }))
+      .sort((a, b) => a.count - b.count),
+  );
+  protected readonly covered = computed(() => this.coverage().filter((t) => t.count).length);
   protected readonly mode = signal<Mode>('text');
   protected readonly busy = signal(false);
   protected readonly message = signal('');
   protected readonly failed = signal(false);
   protected readonly preview = signal('');
 
-  protected readonly news = signal<{ subscribers: number; max: number; configured: boolean } | null>(null);
-  protected readonly newsMessage = signal('');
-
   constructor() {
     this.load();
-    this.http.get<{ subscribers: number; max: number; configured: boolean }>('/api/admin/newsletter').subscribe({
-      next: (news) => this.news.set(news),
-      error: () => this.newsMessage.set('Les abonnés n’ont pas pu être lus.'),
-    });
   }
 
   load(): void {
     this.http
-      .get<{ documents: Document[]; topics: { id: string; nameFr: string }[] }>('/api/admin/documents')
+      .get<{ documents: Document[]; topics: Topic[] }>('/api/admin/documents')
       .subscribe({
         next: (res) => {
           this.connected.set(true);
@@ -91,32 +106,6 @@ export class Admin {
         error: (err: HttpErrorResponse) => {
           this.busy.set(false);
           this.report(err);
-        },
-      });
-  }
-
-  sendNews(form: HTMLFormElement, test: boolean): void {
-    if (!form.reportValidity()) return;
-    const count = this.news()?.subscribers ?? 0;
-    if (!test && !confirm(`Envoyer ce message à ${count} abonné(s) ?`)) return;
-    const data = new FormData(form);
-    this.busy.set(true);
-    this.newsMessage.set('Envoi en cours…');
-    this.http
-      .post<{ sent: number; failed: number }>('/api/admin/newsletter', {
-        subject: String(data.get('subject')).trim(),
-        text: String(data.get('body')).trim(),
-        test,
-      })
-      .subscribe({
-        next: ({ sent, failed }) => {
-          this.busy.set(false);
-          this.newsMessage.set(`${sent} message(s) envoyé(s)${failed ? `, ${failed} échec(s)` : ''}.`);
-        },
-        error: (err: HttpErrorResponse) => {
-          this.busy.set(false);
-          const detail = err.error?.message;
-          this.newsMessage.set(Array.isArray(detail) ? detail.join(' · ') : (detail ?? 'Le serveur ne répond pas.'));
         },
       });
   }
