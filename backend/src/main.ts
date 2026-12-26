@@ -10,8 +10,8 @@ if (existsSync('.env')) process.loadEnvFile('.env');
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  // Les enregistrements audio dépassent la limite par défaut (100 ko).
-  app.useBodyParser('json', { limit: '4mb' });
+  // Les enregistrements audio et les PDF dépassent la limite par défaut (100 ko).
+  app.useBodyParser('json', { limit: '12mb' });
   app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
   app.enableCors({ origin: process.env.FRONTEND_URL ?? 'http://localhost:4200' });

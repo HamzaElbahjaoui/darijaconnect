@@ -150,6 +150,48 @@
       "url": "https://www.adm.co.ma/fr/grille-tarifaire-sur-le-reseau",
       "organism": "Autoroutes du Maroc",
       "topic": "autoroute"
+    },
+    {
+      "url": "https://www.cnie.ma/static/about",
+      "organism": "DGSN",
+      "topic": "cin",
+      "title": "البطاقة الوطنية للتعريف الإلكترونية: معلومات عن البطاقة"
+    },
+    {
+      "url": "https://www.cnie.ma/static/faq",
+      "organism": "DGSN",
+      "topic": "cin",
+      "title": "البطاقة الوطنية: أسئلة و أجوبة"
+    },
+    {
+      "url": "https://www.cnie.ma/static/procedure",
+      "organism": "DGSN",
+      "topic": "cin",
+      "title": "البطاقة الوطنية: الإجراءات والوثائق المطلوبة وواجبات التمبر"
+    },
+    {
+      "url": "https://www.cnie.ma/static/procedure/a-qui-s-adresser",
+      "organism": "DGSN",
+      "topic": "cin",
+      "title": "البطاقة الوطنية: الجهة المختصة"
+    },
+    {
+      "url": "https://www.cnie.ma/static/procedure/normes-photographies",
+      "organism": "DGSN",
+      "topic": "cin",
+      "title": "البطاقة الوطنية: معايير الصور"
+    },
+    {
+      "url": "https://www.cnie.ma/static/reglementation",
+      "organism": "DGSN",
+      "topic": "cin",
+      "title": "البطاقة الوطنية: النظام القانوني"
+    },
+    {
+      "url": "https://www.cnie.ma/pages/practical-informations",
+      "organism": "DGSN",
+      "topic": "cin",
+      "title": "البطاقة الوطنية: معلومات هامة وحالات خاصة"
     }
   ]
 }

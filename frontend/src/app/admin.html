@@ -1,0 +1,82 @@
+<header>
+  <h1>DarijaConnect · Administration</h1>
+  <a href="/">Retour au chat</a>
+</header>
+
+@if (!connected()) {
+  <form (submit)="$event.preventDefault(); login(password.value)">
+    <label>Mot de passe (ADMIN_TOKEN)
+      <input #password type="password" autocomplete="current-password" required />
+    </label>
+    <button type="submit">Entrer</button>
+  </form>
+} @else {
+  <form #form (submit)="$event.preventDefault(); add(form)">
+    <h2>Ajouter une information officielle</h2>
+    <div class="modes" role="radiogroup" aria-label="Type d'ajout">
+      <label><input type="radio" name="mode" [checked]="mode() === 'text'" (change)="mode.set('text')" /> Fiche (texte)</label>
+      <label><input type="radio" name="mode" [checked]="mode() === 'pdf'" (change)="mode.set('pdf')" /> Fichier PDF</label>
+      <label><input type="radio" name="mode" [checked]="mode() === 'page'" (change)="mode.set('page')" /> Collecter la page web</label>
+    </div>
+    <label>Thème
+      <select name="topic" required>
+        @for (topic of topics(); track topic.id) {
+          <option [value]="topic.id">{{ topic.nameFr }}</option>
+        }
+      </select>
+    </label>
+    <label>Organisme <input name="organism" required minlength="2" maxlength="100" placeholder="CNSS" /></label>
+    <label>Adresse de la page officielle (citée dans le chat)
+      <input name="url" type="url" required maxlength="500" placeholder="https://www.cnss.ma/..." />
+    </label>
+    <label>Titre <input name="title" maxlength="200" placeholder="Immatriculation d'un salarié" /></label>
+    @switch (mode()) {
+      @case ('text') {
+        <label>Texte : résumez fidèlement la page, sans rien ajouter et sans donnée personnelle
+          <textarea name="text" rows="8" dir="auto" maxlength="200000"></textarea>
+        </label>
+      }
+      @case ('pdf') {
+        <label>PDF officiel (8 Mo au maximum) <input name="pdf" type="file" accept="application/pdf" /></label>
+      }
+      @default {
+        <small>Refusé si le robots.txt du site interdit la collecte.</small>
+      }
+    }
+    <button type="submit" [disabled]="busy()">{{ busy() ? 'Patientez…' : 'Ajouter' }}</button>
+  </form>
+}
+
+@if (message()) {
+  <p [class.error]="failed()" role="status">{{ message() }}</p>
+}
+@if (preview()) {
+  <details>
+    <summary>Aperçu du texte lu (à vérifier)</summary>
+    <pre dir="auto">{{ preview() }}</pre>
+  </details>
+}
+
+@if (connected()) {
+  <h2>Corpus : {{ documents().length }} document(s)</h2>
+  <table>
+    <thead>
+      <tr><th>Thème</th><th>Titre</th><th>Origine</th><th>Date</th><th>Passages</th><th></th></tr>
+    </thead>
+    <tbody>
+      @for (document of documents(); track document.id) {
+        <tr>
+          <td>{{ document.topic }}</td>
+          <td dir="auto">
+            <a [href]="document.url" target="_blank" rel="noopener noreferrer">{{ document.title }}</a>
+            <small>{{ document.organism }}</small>
+          </td>
+          <td>{{ document.method === 'auto' ? 'collecte' : 'équipe' }}</td>
+          <td>{{ document.date }}</td>
+          <td>{{ document.passages }}</td>
+          <td><button type="button" class="danger" (click)="remove(document)">Supprimer</button></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

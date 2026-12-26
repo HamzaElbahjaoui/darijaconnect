@@ -20,7 +20,7 @@ export class RagService implements OnModuleDestroy {
   private pool?: pg.Pool;
 
   // Sans base ou en cas d'erreur, le chat continue sans source (et le dit).
-  async search(query: string, topic?: string, limit = 5): Promise<Passage[]> {
+  async search(query: string, topic?: string, limit = 6): Promise<Passage[]> {
     if (!process.env.DATABASE_URL) return [];
     try {
       const [vector] = await embed([query], 'RETRIEVAL_QUERY', 5_000);

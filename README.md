@@ -49,3 +49,11 @@ séparés par des virgules).
 
 La transcription vocale envoie l'audio à Google ; il n'est pas conservé par l'application.
 La lecture à voix haute utilise les voix installées dans le navigateur.
+
+## Administration du corpus
+
+Page http://localhost:4200/admin, protégée par `ADMIN_TOKEN` (dans `backend/.env`, 12 caractères au moins).
+On y ajoute une fiche, un PDF ou une page web par thème, et on supprime un document.
+
+Les pages construites en JavaScript sont lues avec Edge ou Chrome installé sur la machine (`BROWSER_PATH`
+pour un autre chemin). Les sites qui refusent les robots ne sont jamais collectés.
