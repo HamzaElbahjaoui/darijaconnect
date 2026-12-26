@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBase64, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBase64, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
 
 export class ChatMessageDto {
   @IsIn(['user', 'assistant'])
@@ -24,6 +24,16 @@ export class ChatRequestDto {
   @ValidateNested({ each: true })
   @Type(() => ChatMessageDto)
   history?: ChatMessageDto[];
+
+  // Conversation enregistrée à poursuivre (comptes connectés).
+  @IsOptional()
+  @IsUUID()
+  conversationId?: string;
+
+  // Assistant vocal : réponse courte, écrite pour être lue à voix haute.
+  @IsOptional()
+  @IsBoolean()
+  voice?: boolean;
 
   // Identifiant donné par GET /api/models ; inconnu ou absent : modèle par défaut.
   @IsOptional()

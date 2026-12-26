@@ -1,4 +1,4 @@
-import { detectLang, matchTopics } from './catalog.js';
+import { detectLang, matchTopics, isVagueCard } from './catalog.js';
 import { parseReply } from './gemini.service.js';
 
 const ids = (text: string) => matchTopics(text).map((t) => t.id);
@@ -61,5 +61,19 @@ describe('parseReply', () => {
 
   it('remplace un sujet inconnu par general', () => {
     expect(parseReply('{"topic":"xyz","answer":"a"}').topic).toBe('general');
+  });
+});
+
+it('reconnaît une réponse en darija latine sans chiffre-lettre', () => {
+  expect(detectLang('Bach tjadded lpermis, khassk 2 tsawer w 400 dirham.')).toBe('arabizi');
+  expect(detectLang('Quels documents pour la carte Navette ?')).toBe('fr');
+});
+
+describe('carte sans précision', () => {
+  it.each(['بغيت نجدد الكارط', 'وابغيت ندير لاكارط', 'Comment renouveler ma carte ?', 'bghit njadded lkarta', 'chno 5ass ila bghit nsayeb lacarte'])('« %s » est ambigu', (q) => {
+    expect(isVagueCard(q)).toBe(true);
+  });
+  it.each(['بغيت نجدد الكارط ناسيونال', 'شحال الثمن ديال كارط نافيت؟', 'Comment renouveler ma carte grise ?', 'chhal taman dyal carte navette'])('« %s » est précis', (q) => {
+    expect(isVagueCard(q)).toBe(false);
   });
 });

@@ -1,33 +1,20 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Logger, type OnModuleDestroy, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
-import type pg from 'pg';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Logger, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
 import { TOPICS } from '../chat/catalog.js';
-import { createPool, SCHEMA } from '../rag/db.js';
+import { Database } from '../rag/database.js';
 import { assertPublicUrl, CollectError, collectPage, readPdf, saveDocument, today } from '../rag/store.js';
 import { AddDocumentDto } from './admin.dto.js';
-import { AdminGuard } from './admin.guard.js';
+import { AdminGuard } from '../auth/session.js';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
-export class AdminController implements OnModuleDestroy {
+export class AdminController {
   private readonly logger = new Logger(AdminController.name);
-  private pool?: Promise<pg.Pool>;
 
-  private database(): Promise<pg.Pool> {
-    this.pool ??= (async () => {
-      const pool = createPool().on('error', (e) => this.logger.warn(e.message));
-      await pool.query(SCHEMA);
-      return pool;
-    })().catch((error) => {
-      this.pool = undefined;
-      throw error;
-    });
-    return this.pool;
-  }
+  constructor(private readonly db: Database) {}
 
   @Get('documents')
   async list() {
-    const pool = await this.database();
-    const { rows } = await pool.query(
+    const rows = await this.db.query(
       `SELECT d.id, d.url, d.title, d.organism, d.topic, d.method,
               to_char(d.collected_at, 'YYYY-MM-DD') AS date, count(c.id)::int AS passages
          FROM documents d LEFT JOIN chunks c ON c.document_id = d.id
@@ -54,7 +41,7 @@ export class AdminController implements OnModuleDestroy {
         title ||= page.title;
         method = 'auto';
       }
-      const result = await saveDocument(await this.database(), {
+      const result = await saveDocument(await this.db.get(), {
         url: body.url,
         topic: body.topic,
         organism: body.organism.trim(),
@@ -74,10 +61,6 @@ export class AdminController implements OnModuleDestroy {
   @Delete('documents/:id')
   @HttpCode(204)
   async remove(@Param('id', ParseIntPipe) id: number) {
-    await (await this.database()).query('DELETE FROM documents WHERE id = $1', [id]);
-  }
-
-  async onModuleDestroy() {
-    await (await this.pool)?.end();
+    await this.db.query('DELETE FROM documents WHERE id = $1', [id]);
   }
 }

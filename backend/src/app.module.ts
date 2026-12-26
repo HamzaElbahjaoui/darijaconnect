@@ -1,17 +1,36 @@
-import { AdminController } from './admin/admin.controller.js';
-import { RagService } from './rag/rag.service.js';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AdminController } from './admin/admin.controller.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthController } from './auth/auth.controller.js';
+import { AuthService } from './auth/auth.service.js';
+import { MailService } from './auth/mail.service.js';
 import { ChatController } from './chat/chat.controller.js';
 import { GeminiService } from './chat/gemini.service.js';
+import { HistoryController } from './history/history.controller.js';
+import { HistoryService } from './history/history.service.js';
+import { NewsletterController } from './newsletter/newsletter.controller.js';
+import { SpeechController } from './speech/speech.controller.js';
+import { SpeechService } from './speech/speech.service.js';
+import { Database } from './rag/database.js';
+import { RagService } from './rag/rag.service.js';
 
 @Module({
-  // 20 requêtes par minute et par adresse IP, pour protéger les quotas gratuits.
+  // Par route, par minute et par adresse IP, pour protéger les quotas gratuits.
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 20 }])],
-  controllers: [AppController, ChatController, AdminController],
-  providers: [AppService, GeminiService, RagService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  controllers: [AppController, ChatController, AdminController, AuthController, HistoryController, NewsletterController, SpeechController],
+  providers: [
+    AppService,
+    AuthService,
+    Database,
+    GeminiService,
+    HistoryService,
+    MailService,
+    RagService,
+    SpeechService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

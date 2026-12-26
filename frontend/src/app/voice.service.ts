@@ -2,23 +2,59 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { toWavBase64 } from './audio';
+import { hasArabic, toLatin } from './translit';
 
-export type Script = 'arabic' | 'latin';
+export type Script = 'arabic' | 'latin' | 'french';
+
+interface Recognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  onerror: (e: { error: string }) => void;
+  onend: () => void;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+interface Listener {
+  text: (text: string) => void;
+  fail: (message: string) => void;
+  end?: () => void;
+  // Arrêt automatique après un silence.
+  auto?: boolean;
+}
 
 const MAX_MS = 60_000;
+const STEP_MS = 4_500;
+const SILENCE_MS = 1_500;
+const RATE = 24_000; // son du serveur : PCM 16 bits mono
 
-// Enregistrement au micro puis transcription, et lecture des réponses par la voix du navigateur.
+// Dictée en direct. Le navigateur transcrit lui-même s'il sait le faire (Chrome, Edge) ; sinon
+// l'enregistrement est envoyé au serveur toutes les 4,5 secondes et le texte se met à jour.
 @Injectable({ providedIn: 'root' })
 export class VoiceService {
   private readonly http = inject(HttpClient);
-  private recorder?: MediaRecorder;
-  private limit?: ReturnType<typeof setTimeout>;
+  private stopCurrent?: () => void;
 
   readonly recording = signal(false);
-  readonly transcribing = signal(false);
+  readonly finishing = signal(false);
   readonly speaking = signal('');
   readonly voices = signal<SpeechSynthesisVoice[]>([]);
-  readonly canRecord = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices;
+  // Texte dont la lecture a échoué, pour l'afficher sous le bon message.
+  readonly failed = signal('');
+  // Vrai quand la darija est lue par la voix de secours (quota des voix principales épuisé).
+  readonly backup = signal(false);
+  readonly gender = signal<'f' | 'm'>('f');
+  private readonly prepared = new Map<string, string>();
+  private context?: AudioContext;
+  private readonly sources = new Set<AudioBufferSourceNode>();
+  private request?: AbortController;
+  // Sons déjà reçus : réécouter un message ne consomme pas le quota.
+  private readonly sounds = new Map<string, Int16Array[]>();
+  private run = 0;
+  readonly canRecord = !!globalThis.navigator?.mediaDevices;
 
   constructor() {
     const synth = globalThis.speechSynthesis;
@@ -28,73 +64,332 @@ export class VoiceService {
     synth.addEventListener('voiceschanged', load);
   }
 
-  // Démarre, ou arrête l'enregistrement en cours.
-  async toggle(script: Script, done: (text: string) => void, fail: (message: string) => void) {
+  toggle(script: Script, listener: Listener): void {
     if (this.recording()) return this.stop();
+    if (this.finishing()) return;
+    this.silence();
+    const scope = globalThis as unknown as Record<string, (new () => Recognition) | undefined>;
+    const Api = scope['SpeechRecognition'] ?? scope['webkitSpeechRecognition'];
+    if (Api) this.listen(new Api(), script, listener);
+    else void this.record(script, listener);
+  }
+
+  stop(): void {
+    this.stopCurrent?.();
+  }
+
+  private listen(recognition: Recognition, script: Script, listener: Listener): void {
+    let done = ''; // phrases des écoutes précédentes
+    let current = '';
+    let stopped = false;
+    let failures = 0;
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
+      const text = `${done} ${current}`.trim();
+      listener.text(script === 'latin' ? toLatin(text) : text);
+    };
+    recognition.lang = script === 'french' ? 'fr-FR' : 'ar-MA';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onresult = (e) => {
+      failures = 0;
+      current = Array.from(e.results, (r) => r[0].transcript.trim()).join(' ');
+      show();
+      if (listener.auto && current) {
+        clearTimeout(silence);
+        silence = setTimeout(() => this.stop(), SILENCE_MS);
+      }
+    };
+    recognition.onerror = ({ error }) => {
+      if (error === 'no-speech' || error === 'aborted') return;
+      stopped = true;
+      if (error === 'not-allowed') return listener.fail('Micro inaccessible. Autorisez-le dans le navigateur.');
+      if (error === 'audio-capture') return listener.fail('Aucun micro trouvé.');
+      // Service vocal absent ou injoignable : on passe par le serveur.
+      recognition.onend = () => undefined;
+      this.recording.set(false);
+      void this.record(script, listener);
+    };
+    // Le navigateur coupe après un silence : on reprend tant que la personne n'a pas arrêté.
+    recognition.onend = () => {
+      done = `${done} ${current}`.trim();
+      current = '';
+      if (!stopped && ++failures < 5) return recognition.start();
+      clearTimeout(silence);
+      this.recording.set(false);
+      listener.end?.();
+    };
+    this.stopCurrent = () => {
+      stopped = true;
+      recognition.stop();
+      this.recording.set(false);
+    };
+    recognition.start();
+    this.recording.set(true);
+  }
+
+  private async record(script: Script, listener: Listener): Promise<void> {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      return fail('Micro inaccessible. Autorisez-le dans le navigateur.');
+      return listener.fail('Micro inaccessible. Autorisez-le dans le navigateur.');
     }
     const parts: Blob[] = [];
-    this.recorder = new MediaRecorder(stream);
-    this.recorder.ondataavailable = (e) => parts.push(e.data);
-    this.recorder.onstop = async () => {
+    const recorder = new MediaRecorder(stream);
+    const quiet = listener.auto ? onSilence(stream, () => this.stop()) : undefined;
+    let sending = false;
+    let ended = false;
+    const transcribe = async () => {
+      const audio = await toWavBase64(new Blob(parts, { type: recorder.mimeType }));
+      const { text } = await firstValueFrom(
+        this.http.post<{ text: string }>('/api/transcribe', {
+          audio,
+          mimeType: 'audio/wav',
+          script: script === 'latin' ? 'latin' : 'arabic',
+        }),
+      );
+      return text;
+    };
+    const step = setInterval(async () => {
+      if (listener.auto || sending || !parts.length) return;
+      sending = true;
+      try {
+        const text = await transcribe();
+        if (text && !ended) listener.text(text);
+      } catch {
+        // La transcription complète est refaite à l'arrêt.
+      } finally {
+        sending = false;
+      }
+    }, STEP_MS);
+    const limit = setTimeout(() => this.stop(), MAX_MS);
+    recorder.ondataavailable = (e) => parts.push(e.data);
+    recorder.onstop = async () => {
+      ended = true;
+      clearInterval(step);
+      clearTimeout(limit);
+      const spoke = quiet?.() ?? true;
       stream.getTracks().forEach((t) => t.stop());
       this.recording.set(false);
-      this.transcribing.set(true);
+      if (!spoke) return listener.end?.();
+      this.finishing.set(true);
       try {
-        const audio = await toWavBase64(new Blob(parts, { type: this.recorder?.mimeType }));
-        const res = await firstValueFrom(
-          this.http.post<{ text: string }>('/api/transcribe', { audio, mimeType: 'audio/wav', script }),
-        );
-        if (res.text) done(res.text);
-        else fail('Aucune parole détectée.');
+        const text = await transcribe();
+        if (text) listener.text(text);
+        else if (!listener.end) listener.fail('Aucune parole détectée.');
+        listener.end?.();
       } catch (error) {
-        fail(
+        listener.fail(
           error instanceof HttpErrorResponse && error.status === 429
             ? 'Trop de requêtes. Réessayez dans une minute.'
             : 'La transcription a échoué. Réessayez.',
         );
       } finally {
-        this.transcribing.set(false);
+        this.finishing.set(false);
       }
     };
-    this.recorder.start();
+    this.stopCurrent = () => recorder.state === 'recording' && recorder.stop();
+    recorder.start(1_000);
     this.recording.set(true);
-    this.limit = setTimeout(() => this.stop(), MAX_MS);
   }
 
-  stop(): void {
-    clearTimeout(this.limit);
-    if (this.recorder?.state === 'recording') this.recorder.stop();
+  // Écoute une phrase et s'arrête seule après un silence. Rend '' si personne n'a parlé.
+  hear(onText: (text: string) => void): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let last = '';
+      this.toggle('arabic', {
+        auto: true,
+        text: (text) => onText((last = text)),
+        fail: (message) => reject(new Error(message)),
+        end: () => resolve(last.trim()),
+      });
+    });
   }
 
+  // À appeler pendant un clic : certains navigateurs bloquent sinon le son venant du serveur.
+  unlock(): void {
+    this.context ??= typeof AudioContext === 'undefined' ? undefined : new AudioContext();
+    void this.context?.resume();
+  }
+
+  // Bouton « Écouter » d'un message.
+  async read(text: string): Promise<void> {
+    const same = this.speaking() === text;
+    this.silence();
+    if (same) return;
+    this.unlock();
+    this.speaking.set(text);
+    this.failed.set('');
+    const run = this.run;
+    try {
+      let spoken = text;
+      if (!isFrench(text)) {
+        spoken = this.prepared.get(text) ?? (await this.post<{ text: string }>('/api/speech/text', text)).text;
+        this.prepared.set(text, spoken);
+      }
+      if (run === this.run && !(await this.say(spoken))) this.failed.set(text);
+    } catch {
+      this.failed.set(text);
+    } finally {
+      if (run === this.run) this.speaking.set('');
+    }
+  }
+
+  // Lit un texte déjà prêt pour l'oral. Rend false si aucune voix ne répond.
+  // En darija, la voix du serveur est la plus naturelle ; en français, celle du navigateur suffit.
+  async say(text: string): Promise<boolean> {
+    const run = ++this.run;
+    const voice = this.voiceFor(text);
+    const french = isFrench(text);
+    if (french && voice) return this.sayLocally(text, voice, run);
+    if ((await this.sayFromServer(text, run)) || run !== this.run) return true;
+    if (!voice) return false;
+    this.backup.set(!french);
+    return this.sayLocally(text, voice, run);
+  }
+
+  // Le son arrive en petits morceaux, joués à la suite dès le premier.
+  private async sayFromServer(text: string, run: number): Promise<boolean> {
+    this.unlock();
+    const context = this.context;
+    if (!context) return false;
+    const key = `${this.gender()} ${text}`;
+    let next = 0;
+    let last: Promise<void> = Promise.resolve();
+    const play = (samples: Int16Array) => {
+      const buffer = context.createBuffer(1, samples.length, RATE);
+      buffer.getChannelData(0).set(Float32Array.from(samples, (x) => x / 32768));
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      this.sources.add(source);
+      last = new Promise((resolve) => {
+        source.onended = () => {
+          this.sources.delete(source);
+          resolve();
+        };
+      });
+      next = Math.max(next, context.currentTime + 0.15);
+      source.start(next);
+      next += buffer.duration;
+    };
+
+    const known = this.sounds.get(key);
+    if (known) {
+      known.forEach(play);
+      await last;
+      return true;
+    }
+    const parts: Int16Array[] = [];
+    try {
+      this.request = new AbortController();
+      const response = await fetch('/api/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.slice(0, 2000), male: this.gender() === 'm' }),
+        signal: this.request.signal,
+      });
+      if (!response.ok || !response.body) return false;
+      const backup = response.headers.get('Content-Type')?.includes('voice=azure') ?? false;
+      this.backup.set(backup && !isFrench(text));
+      const reader = response.body.getReader();
+      let rest = new Uint8Array(0);
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (run !== this.run) return true;
+        if (value) {
+          const bytes = new Uint8Array(rest.length + value.length);
+          bytes.set(rest);
+          bytes.set(value, rest.length);
+          rest = bytes;
+        }
+        // Morceaux d'au moins un cinquième de seconde, toujours un nombre pair d'octets.
+        const size = rest.length - (rest.length % 2);
+        if (size >= (done ? 2 : RATE * 0.4)) {
+          const samples = new Int16Array(rest.slice(0, size).buffer);
+          rest = rest.slice(size);
+          parts.push(samples);
+          play(samples);
+        }
+        if (done) break;
+      }
+      if (!parts.length) return false;
+      // La voix de secours n'est pas gardée : la bonne voix peut être revenue à la prochaine écoute.
+      if (!backup) this.sounds.set(key, parts);
+      if (this.sounds.size > 10) this.sounds.delete(this.sounds.keys().next().value!);
+      await last;
+      return true;
+    } catch {
+      // Coupure en pleine phrase : on laisse finir ce qui est arrivé plutôt que de tout relire.
+      await last;
+      return parts.length > 0;
+    }
+  }
+
+  silence(): void {
+    this.run++;
+    globalThis.speechSynthesis?.cancel();
+    this.request?.abort();
+    this.sources.forEach((s) => s.stop());
+    this.speaking.set('');
+  }
+
+  // Seulement une vraie voix marocaine pour la darija : les autres accents arabes la lisent mal.
   voiceFor(text: string): SpeechSynthesisVoice | undefined {
     const voices = this.voices();
-    // La darija en lettres latines n'a pas de voix adaptée.
-    if (/[\u0600-\u06FF]/.test(text)) {
-      return voices.find((v) => v.lang === 'ar-MA') ?? voices.find((v) => v.lang.startsWith('ar'));
-    }
-    return /[éèêàç]|\b(les|des|vous|votre|pour|est)\b/i.test(text)
-      ? voices.find((v) => v.lang.startsWith('fr'))
-      : undefined;
+    if (isFrench(text)) return voices.find((v) => v.lang === 'fr-FR') ?? voices.find((v) => v.lang.startsWith('fr'));
+    const moroccan = voices.filter((v) => v.lang.replace('_', '-') === 'ar-MA');
+    const wanted = this.gender() === 'm' ? /جمال|jamal/i : /منى|mouna/i;
+    return moroccan.find((v) => wanted.test(v.name)) ?? moroccan[0];
   }
 
-  speak(text: string): void {
-    const synth = globalThis.speechSynthesis;
-    const voice = this.voiceFor(text);
-    if (!synth || !voice) return;
-    const stop = this.speaking() === text;
-    synth.cancel();
-    this.speaking.set('');
-    if (stop) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-    utterance.onend = utterance.onerror = () => this.speaking.set('');
-    this.speaking.set(text);
-    synth.speak(utterance);
+  // Phrase par phrase : la voix part plus vite et ne se coupe pas sur un long texte.
+  private async sayLocally(text: string, voice: SpeechSynthesisVoice, run: number): Promise<boolean> {
+    for (const sentence of text.match(/[^.!?؟\n]+[.!?؟]*/g) ?? [text]) {
+      if (!sentence.trim()) continue;
+      if (run !== this.run) return true;
+      const ok = await new Promise<boolean>((resolve) => {
+        const utterance = new SpeechSynthesisUtterance(sentence.trim());
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+        utterance.onend = () => resolve(true);
+        utterance.onerror = () => resolve(false);
+        speechSynthesis.speak(utterance);
+      });
+      if (!ok && run === this.run) return false;
+    }
+    return true;
   }
+
+  private post<T>(url: string, text: string): Promise<T> {
+    return firstValueFrom(this.http.post<T>(url, { text: text.slice(0, 2000), male: this.gender() === 'm' }));
+  }
+}
+
+// Prévient après un silence qui suit une parole, ou après 8 s sans parole. Rend une fonction qui arrête
+// la surveillance et dit si quelqu'un a parlé.
+function onSilence(stream: MediaStream, done: () => void): () => boolean {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const start = Date.now();
+  let last = 0;
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+    if (level > 0.015) last = Date.now();
+    if (last ? Date.now() - last > SILENCE_MS : Date.now() - start > 8_000) done();
+  }, 100);
+  return () => {
+    clearInterval(timer);
+    void context.close();
+    return last > 0;
+  };
+}
+
+export function isFrench(text: string): boolean {
+  if (hasArabic(text) || /[a-z][379]|[379][a-z]|\b(dyal|bach|khass\w*|wach|chno|fin|ghadi|kayn\w*|3nd\w*)\b/i.test(text)) return false;
+  return true;
 }

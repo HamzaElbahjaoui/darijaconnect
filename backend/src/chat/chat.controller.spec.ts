@@ -1,16 +1,31 @@
 import { vi } from 'vitest';
 import { ChatController } from './chat.controller.js';
 import type { GeminiService } from './gemini.service.js';
+import type { Request } from 'express';
+import type { AuthService } from '../auth/auth.service.js';
+import type { HistoryService } from '../history/history.service.js';
+import type { ChatRequestDto } from './chat.dto.js';
 import type { RagService } from '../rag/rag.service.js';
 
 function setup(reply: Partial<{ topic: string; answer: string; used: number[] }> = {}, passages: object[] = []) {
   const generate = vi.fn().mockResolvedValue({ topic: 'general', answer: 'ok', used: [], model: 'gemini:x', ...reply });
   const search = vi.fn().mockResolvedValue(passages);
+  const userFor = vi.fn().mockImplementation(async (token?: string) => (token === 'bon' ? { id: 'u1' } : undefined));
+  const append = vi.fn().mockResolvedValue('c1');
   const controller = new ChatController(
     { generate } as unknown as GeminiService,
     { search } as unknown as RagService,
+    { userFor } as unknown as AuthService,
+    { append } as unknown as HistoryService,
   );
-  return { generate, search, controller };
+  return {
+    generate,
+    search,
+    append,
+    controller: {
+      chat: (body: ChatRequestDto, cookie?: string) => controller.chat(body, { headers: { cookie } } as Request),
+    },
+  };
 }
 
 const passage = {
@@ -30,7 +45,7 @@ describe('ChatController', () => {
       history: [{ role: 'user', text: 'CD654321' }],
     });
 
-    expect(generate).toHaveBeenCalledWith([{ role: 'user', text: '[CIN masquée]' }], '[CIN masquée]', 'fr', [], undefined);
+    expect(generate).toHaveBeenCalledWith([{ role: 'user', text: '[CIN masquée]' }], '[CIN masquée]', 'fr', [], undefined, undefined);
     expect(result.masked).toBe(true);
   });
 
@@ -108,5 +123,17 @@ describe('ChatController', () => {
     const result = await controller.chat({ message: 'Comment renouveler mon permis de conduire ?' });
 
     expect(result.kind).toBe('orientation');
+  });
+
+  it('n’enregistre rien sans compte, et la question masquée avec un compte', async () => {
+    const { controller, append } = setup();
+
+    await controller.chat({ message: 'salam' });
+    await controller.chat({ message: 'salam' }, 'dc_session=faux');
+    expect(append).not.toHaveBeenCalled();
+
+    const result = await controller.chat({ message: 'AB123456' }, 'dc_session=bon');
+    expect(append).toHaveBeenCalledWith('u1', undefined, '[CIN masquée]', expect.objectContaining({ text: 'ok' }));
+    expect(result.conversationId).toBe('c1');
   });
 });

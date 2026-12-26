@@ -1,5 +1,6 @@
-import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
+import { Topbar } from './ui';
 
 interface Document {
   id: number;
@@ -14,16 +15,15 @@ interface Document {
 
 type Mode = 'page' | 'text' | 'pdf';
 
-// Page /admin : alimenter le corpus sans toucher au code.
+// Page /admin : alimenter le corpus sans toucher au code. Réservée aux comptes de ADMIN_EMAILS.
 @Component({
-  selector: 'app-root',
+  selector: 'app-admin',
+  imports: [Topbar],
   templateUrl: './admin.html',
-  styleUrl: './admin.scss',
 })
 export class Admin {
   private readonly http = inject(HttpClient);
 
-  protected readonly token = signal(sessionStorage.getItem('admin') ?? '');
   protected readonly connected = signal(false);
   protected readonly documents = signal<Document[]>([]);
   protected readonly topics = signal<{ id: string; nameFr: string }[]>([]);
@@ -33,25 +33,22 @@ export class Admin {
   protected readonly failed = signal(false);
   protected readonly preview = signal('');
 
+  protected readonly news = signal<{ subscribers: number; max: number; configured: boolean } | null>(null);
+  protected readonly newsMessage = signal('');
+
   constructor() {
-    if (this.token()) this.load();
-  }
-
-  private headers() {
-    return { headers: new HttpHeaders({ 'x-admin-token': this.token() }) };
-  }
-
-  login(password: string): void {
-    this.token.set(password.trim());
     this.load();
+    this.http.get<{ subscribers: number; max: number; configured: boolean }>('/api/admin/newsletter').subscribe({
+      next: (news) => this.news.set(news),
+      error: () => this.newsMessage.set('Les abonnés n’ont pas pu être lus.'),
+    });
   }
 
   load(): void {
     this.http
-      .get<{ documents: Document[]; topics: { id: string; nameFr: string }[] }>('/api/admin/documents', this.headers())
+      .get<{ documents: Document[]; topics: { id: string; nameFr: string }[] }>('/api/admin/documents')
       .subscribe({
         next: (res) => {
-          sessionStorage.setItem('admin', this.token());
           this.connected.set(true);
           this.documents.set(res.documents);
           this.topics.set(res.topics);
@@ -82,7 +79,6 @@ export class Admin {
           text: this.mode() === 'text' ? value('text') : undefined,
           pdf: this.mode() === 'pdf' ? await toBase64(file!) : undefined,
         },
-        this.headers(),
       )
       .subscribe({
         next: (res) => {
@@ -99,9 +95,35 @@ export class Admin {
       });
   }
 
+  sendNews(form: HTMLFormElement, test: boolean): void {
+    if (!form.reportValidity()) return;
+    const count = this.news()?.subscribers ?? 0;
+    if (!test && !confirm(`Envoyer ce message à ${count} abonné(s) ?`)) return;
+    const data = new FormData(form);
+    this.busy.set(true);
+    this.newsMessage.set('Envoi en cours…');
+    this.http
+      .post<{ sent: number; failed: number }>('/api/admin/newsletter', {
+        subject: String(data.get('subject')).trim(),
+        text: String(data.get('body')).trim(),
+        test,
+      })
+      .subscribe({
+        next: ({ sent, failed }) => {
+          this.busy.set(false);
+          this.newsMessage.set(`${sent} message(s) envoyé(s)${failed ? `, ${failed} échec(s)` : ''}.`);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.busy.set(false);
+          const detail = err.error?.message;
+          this.newsMessage.set(Array.isArray(detail) ? detail.join(' · ') : (detail ?? 'Le serveur ne répond pas.'));
+        },
+      });
+  }
+
   remove(document: Document): void {
     if (!confirm(`Supprimer « ${document.title} » ?`)) return;
-    this.http.delete(`/api/admin/documents/${document.id}`, this.headers()).subscribe({
+    this.http.delete(`/api/admin/documents/${document.id}`).subscribe({
       next: () => this.load(),
       error: (err: HttpErrorResponse) => this.report(err),
     });

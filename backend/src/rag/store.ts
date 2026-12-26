@@ -76,7 +76,7 @@ export async function readPdf(data: Buffer): Promise<string> {
   if (text.trim().length >= 200) return text;
   // PDF scanné (images) : le modèle lit le texte.
   return callGemini(
-    process.env.GEMINI_AUDIO_MODEL ?? 'gemini-3.1-flash-lite',
+    process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite',
     {
       contents: [
         {

@@ -43,16 +43,43 @@ Les fiches et documents de l'équipe se déposent dans `data/documents/` (voir s
 
 ## Modèles et voix
 
-Les modèles Gemini utilisent la même clé. Pour ajouter Groq ou OpenRouter, renseigner dans `backend/.env`
-la clé (`GROQ_API_KEY`, `OPENROUTER_API_KEY`) et la liste des modèles (`GROQ_MODELS`, `OPENROUTER_MODELS`,
-séparés par des virgules).
+Les modèles Gemini utilisent la même clé. Groq, Mistral, Cohere et OpenRouter s'ajoutent dans `backend/.env` avec
+leur clé (`MISTRAL_API_KEY`…) et leurs modèles séparés par des virgules (`MISTRAL_MODELS`…).
+`DEFAULT_MODEL=fournisseur:modele` choisit le modèle proposé par défaut.
 
-La transcription vocale envoie l'audio à Google ; il n'est pas conservé par l'application.
-La lecture à voix haute utilise les voix installées dans le navigateur.
+Dans `backend`, après `npm run build` :
+
+    node scripts/bench-models.mjs liste mistral
+    node scripts/bench-models.mjs mistral:modele,groq:modele ../docs/comparaison-fournisseurs.md
+
+La dictée utilise la reconnaissance vocale du navigateur, sinon l'API Gemini. Dans les deux cas, l'audio peut être
+traité par un service en ligne ; l'application ne le conserve pas.
+L'assistant vocal (bouton « Parler ») écoute, répond à voix haute, puis écoute de nouveau. La voix est choisie ainsi :
+Gemini TTS, la plus naturelle en darija mais au petit quota gratuit par jour, puis Azure Speech (`AZURE_SPEECH_KEY`,
+`AZURE_SPEECH_REGION`), puis la voix marocaine du navigateur (Microsoft Edge). Le son est diffusé dès le premier morceau. Les nombres sont mis en lettres par le code (`backend/src/speech/spoken.ts`),
+jamais par le modèle.
+
+## Comptes et confidentialité
+
+Le chat fonctionne sans compte ; dans ce cas, aucune discussion n'est enregistrée.
+Dans `backend/.env` :
+
+- `APP_SECRET` (obligatoire pour les comptes, 32 caractères au moins) chiffre l'historique. Le changer ou le perdre
+  rend les anciennes discussions illisibles.
+- `SMTP_USER` et `SMTP_PASS` envoient le code de connexion par email (Gmail : mot de passe d'application).
+  Sans eux, en développement, le code s'affiche dans le terminal du backend.
+- `GOOGLE_CLIENT_ID` active le bouton Google. Origine à autoriser : http://localhost:4200.
+
+Emails envoyés : code d'activation ou de connexion, bienvenue, alerte de connexion depuis un nouveau navigateur,
+suppression du compte, et nouvelles (seulement aux personnes qui les demandent, depuis la page d'administration).
+
+L'historique est chiffré par le serveur (AES-256-GCM), pas de bout en bout : qui détient la base et `APP_SECRET`
+peut le lire. Les questions sont envoyées au fournisseur du modèle choisi.
 
 ## Administration du corpus
 
-Page http://localhost:4200/admin, protégée par `ADMIN_TOKEN` (dans `backend/.env`, 12 caractères au moins).
+Page http://localhost:4200/admin, réservée aux comptes connectés dont l'adresse figure dans `ADMIN_EMAILS`
+(`backend/.env`, adresses séparées par des virgules).
 On y ajoute une fiche, un PDF ou une page web par thème, et on supprime un document.
 
 Les pages construites en JavaScript sont lues avec Edge ou Chrome installé sur la machine (`BROWSER_PATH`

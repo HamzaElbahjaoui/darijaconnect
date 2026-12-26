@@ -248,9 +248,12 @@ const FRENCH =
   /[éèêàçù]|\b(bonjour|bonsoir|salut|merci|je|j'ai|vous|nous|est|comment|pourquoi|quand|combien|quel|quelle|quels|les|des|une|pour|avec|mon|ma|mes|votre)\b/iu;
 
 // Langue de la réponse. Sans indice (« ok », « CNIE »), on garde celle de la question précédente.
+// Mots de darija qui n'existent pas en français.
+const DARIJA_WORDS = /\b(?:bach|khass\w*|khess\w*|dyal\w*|dial\w*|wach|chno|chnou|achmen|ghadi|kayn\w*|makaynch|bghi\w*|lbitaqa|lwra9|lli|daba|mzyan)\b/i;
+
 export function detectLang(text: string, previous?: string): Lang {
   if (ARABIC.test(text)) return 'ar';
-  if (ARABIZI.test(text)) return 'arabizi';
+  if (ARABIZI.test(text) || DARIJA_WORDS.test(text)) return 'arabizi';
   if (FRENCH.test(text) || previous === undefined) return 'fr';
   return detectLang(previous);
 }
@@ -267,3 +270,15 @@ export function orientationMessage(topic: Topic | undefined, lang: Lang): string
   const subject = topic ? `sur « ${topic.nameFr} »` : 'sur ce service';
   return `Je n’ai pas encore de source officielle vérifiée ${subject}, et je préfère ne pas vous donner une information inexacte. Le site officiel ci-dessous contient les informations à jour.`;
 }
+
+// Le mot « carte » termine la question sans rien qui dise laquelle.
+const VAGUE_CARD =
+  /(?:^|\s)(?:ال|ل|لا|لل)?(?:كارط|كارت|كارطة|بطاقة)(?:\s+ديالي)?\s*[?؟!.]*$|(?:^|\s)(?:l|la)?-?kart[ae]?(?:\s+dyali)?\s*[?!.]*$|(?:^|\s)(?:ma|la|une) ?carte(?:\s+dyali)?\s*[?!.]*$/i;
+
+export const isVagueCard = (text: string) => VAGUE_CARD.test(text.trim());
+
+export const WHICH_CARD: Record<Lang, string> = {
+  fr: 'De quelle carte parlez-vous : carte nationale, carte grise, carte de train ou de tramway, ou une autre ?',
+  ar: 'أشمن كارط كتقصد: لاكارط ناسيونال، لاكارط گريز ديال الطوموبيل، كارط ديال التران ولا الطرام، ولا شي وحدة أخرى؟',
+  arabizi: 'Achmen carte kat9sed: la carte nationale, la carte grise dyal tomobil, carte dyal tran wla tram, wla chi we7da khra?',
+};
