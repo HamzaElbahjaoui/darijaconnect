@@ -1,0 +1,79 @@
+<header>
+  <div>
+    <h1>DarijaConnect</h1>
+    <p lang="ar" dir="rtl">مساعدك فالخدمات العمومية</p>
+  </div>
+  <button type="button" class="secondary" (click)="newChat()">Nouveau chat</button>
+</header>
+
+<p class="warning">
+  Prototype académique, sans lien avec une administration. Vérifiez toujours sur les sites officiels.
+  Ne saisissez jamais votre numéro de CIN.
+</p>
+
+<main #thread aria-live="polite">
+  @for (message of messages(); track $index; let i = $index) {
+    @if (message.role === 'user') {
+      <p class="bubble user" dir="auto">{{ message.text }}</p>
+    } @else {
+      <article class="bubble" [class.orientation]="message.kind === 'orientation'">
+        <p dir="auto">{{ shown(message) }}</p>
+        @if (message.sources?.length) {
+          <p class="sources-title">
+            {{ message.kind === 'orientation' ? 'Site officiel' : 'Liens officiels pour vérifier' }}
+          </p>
+          <ul class="sources">
+            @for (source of message.sources; track source.url) {
+              <li>
+                <a [href]="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+              </li>
+            }
+          </ul>
+        }
+        @if (hasArabic(message.text)) {
+          <button type="button" class="link" (click)="toggleLatin(i)">
+            {{ message.latin ? 'بالحروف العربية' : 'Lettres latines' }}
+          </button>
+        }
+      </article>
+    }
+  } @empty {
+    <section class="welcome">
+      <p dir="rtl" lang="ar">سولني بالدارجة، بالعربية ولا بالفرنسية.</p>
+      <h2>Services couverts</h2>
+      <div class="cards">
+        @for (service of covered(); track service.id) {
+          <button type="button" class="card" (click)="ask(service)">
+            <strong>{{ service.nameFr }}</strong>
+            <span lang="ar" dir="rtl">{{ service.nameAr }}</span>
+            <small dir="auto">« {{ examples[service.id] }} »</small>
+          </button>
+        }
+      </div>
+      <h2>Orientation vers le site officiel</h2>
+      <div class="chips">
+        @for (service of orientation(); track service.id) {
+          <button type="button" class="chip" (click)="ask(service)">{{ service.nameFr }}</button>
+        }
+      </div>
+    </section>
+  }
+  @if (loading()) {
+    <p class="bubble typing" role="status">
+      DarijaConnect écrit<span></span><span></span><span></span>
+    </p>
+  }
+</main>
+
+@if (notice()) {
+  <p class="warning" role="status">{{ notice() }}</p>
+}
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+<form (submit)="$event.preventDefault(); send(box)">
+  <textarea #box rows="2" maxlength="1000" dir="auto" aria-label="Votre question"
+    placeholder="اكتب سؤالك… / Posez votre question…" (keydown.enter)="onEnter($event, box)"></textarea>
+  <button type="submit" [disabled]="loading()">Envoyer</button>
+</form>
