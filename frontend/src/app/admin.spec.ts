@@ -3,7 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Admin } from './admin';
+import { AdminNews } from './admin-news';
 import { AdminUsers } from './admin-users';
+import { LANGS, LETTERS } from './letters';
 import { Session } from './session';
 
 describe('Admin', () => {
@@ -52,5 +54,49 @@ describe('Admin', () => {
     const buttons = [...element.querySelectorAll('table button')].map((b) => b.textContent!.trim());
     expect(buttons).toEqual(owner ? ['Nommer admin', 'Bloquer', 'Supprimer', 'Retirer admin'] : []);
     expect(!!element.querySelector('form')).toBe(owner);
+  });
+});
+
+describe('AdminNews', () => {
+  it('demande la version qui manque avant d’envoyer à tous', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const page = TestBed.createComponent(AdminNews);
+    const http = TestBed.inject(HttpTestingController);
+    const subscribers = [{ email: 'a@b.ma', lang: 'fr' }, { email: 'c@d.ma', lang: 'ar' }];
+    http.expectOne('/api/admin/newsletter').flush({ subscribers, max: 80, configured: true, online: false });
+    page.detectChanges();
+    const element = page.nativeElement as HTMLElement;
+    const type = (selector: string, value: string) => {
+      const field = element.querySelector<HTMLInputElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
+    type('[name=subject]', 'Du nouveau');
+    type('[name=text]', 'Bonjour à toutes et à tous.');
+    page.detectChanges();
+    const form = element.querySelector('form')!;
+    page.componentInstance.send(form, 'all');
+    http.expectNone('/api/admin/newsletter');
+    page.detectChanges();
+    expect(element.querySelector('[role=status]')?.textContent).toContain('الدارجة');
+
+    // Une seule personne, en français : la version française suffit.
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    page.componentInstance['show']('fr');
+    page.detectChanges();
+    page.componentInstance.send(form, 'a@b.ma');
+    const sent = http.expectOne('/api/admin/newsletter').request.body;
+    expect(sent).toMatchObject({ to: 'a@b.ma', versions: { fr: { subject: 'Du nouveau' } } });
+    expect(sent.versions.ar).toBeUndefined();
+    ask.mockRestore();
+  });
+
+  it('a des modèles complets dans les trois langues', () => {
+    for (const letter of LETTERS)
+      for (const { id } of LANGS) {
+        const v = letter.versions[id];
+        expect(v.subject.length, letter.id + id).toBeLessThanOrEqual(120);
+        expect(v.text.length > 50 && v.buttonLabel.length <= 40, letter.id + id).toBe(true);
+      }
   });
 });

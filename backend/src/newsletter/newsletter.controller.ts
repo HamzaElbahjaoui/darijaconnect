@@ -1,10 +1,11 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Logger, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsBase64, IsBoolean, IsOptional, IsString, IsUrl, IsUUID, Length, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsBase64, IsBoolean, IsIn, IsObject, IsOptional, IsString, IsUrl, IsUUID, Length, Matches, MaxLength, ValidateNested } from 'class-validator';
 import { timingSafeEqual } from 'node:crypto';
 import { fingerprint } from '../auth/crypto.js';
-import { type Mail, MailService, renderHtml } from '../auth/mail.service.js';
-import type { MailLang } from '../auth/mail-texts.js';
+import { isOnline, type Mail, MailService, renderHtml } from '../auth/mail.service.js';
+import { MAIL_LANGS, type MailLang } from '../auth/mail-texts.js';
 import { AdminGuard, UserGuard, type UserRequest } from '../auth/session.js';
 import { Database } from '../rag/database.js';
 
@@ -24,7 +25,7 @@ class UnsubscribeDto {
   t!: string;
 }
 
-class NewsletterDto {
+class VersionDto {
   @IsString()
   @Length(3, 120)
   @Matches(/^[^\r\n]+$/)
@@ -44,6 +45,34 @@ class NewsletterDto {
   @IsString()
   @Length(2, 40)
   buttonLabel?: string;
+}
+
+class VersionsDto implements Partial<Record<MailLang, VersionDto>> {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => VersionDto)
+  fr?: VersionDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => VersionDto)
+  ar?: VersionDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => VersionDto)
+  en?: VersionDto;
+}
+
+class NewsletterDto {
+  @IsObject()
+  @ValidateNested()
+  @Type(() => VersionsDto)
+  versions!: VersionsDto;
+
+  // Langue de l'aperçu et du test ; sinon, chacun reçoit la version de son compte.
+  @IsIn(MAIL_LANGS)
+  lang!: MailLang;
 
   @IsOptional()
   @IsUrl({ protocols: ['https'], require_protocol: true })
@@ -52,21 +81,34 @@ class NewsletterDto {
 }
 
 class SendDto extends NewsletterDto {
-  // Vrai : envoi à l'administrateur seulement.
-  @IsBoolean()
-  test!: boolean;
+  // « me » : test pour l'administrateur ; « all » : tous les abonnés ; sinon l'adresse d'un abonné.
+  @Matches(/^(me|all|[^\s@]+@[^\s@]+)$/)
+  @MaxLength(254)
+  to!: string;
 }
 
-export function compose(body: NewsletterDto): Mail {
-  const data = body.image ? Buffer.from(body.image, 'base64') : undefined;
+interface Reader {
+  id: string;
+  email: string;
+  lang: MailLang;
+}
+
+const LANG_NAMES: Record<MailLang, string> = { fr: 'français', ar: 'darija', en: 'anglais' };
+const OPEN: Record<MailLang, string> = { fr: 'Ouvrir DarijaConnect', ar: 'حل DarijaConnect', en: 'Open DarijaConnect' };
+
+export function compose(body: Pick<NewsletterDto, 'versions' | 'buttonUrl'>, lang: MailLang): Mail {
+  const version = body.versions[lang];
+  if (!version) throw new BadRequestException(`Il manque la version en ${LANG_NAMES[lang]}.`);
+  const data = version.image ? Buffer.from(version.image, 'base64') : undefined;
   const type = data && (data.readUInt32BE(0) === 0x89504e47 ? 'image/png' : data.readUInt16BE(0) === 0xffd8 ? 'image/jpeg' : undefined);
   if (data && !type) throw new BadRequestException('Image non reconnue : choisissez un fichier PNG ou JPEG.');
   return {
-    subject: body.subject,
-    title: body.subject,
-    lines: body.text.trim().split(/\n{2,}/),
+    lang,
+    subject: version.subject,
+    title: version.subject,
+    lines: version.text.trim().split(/\n{2,}/),
     picture: data && { data, type: type! },
-    button: { label: body.buttonLabel || 'Ouvrir DarijaConnect', path: '/', url: body.buttonUrl },
+    button: { label: version.buttonLabel || OPEN[lang], path: '/chat', url: body.buttonUrl },
   };
 }
 
@@ -101,8 +143,8 @@ export class NewsletterController {
   @Get('admin/newsletter')
   @UseGuards(AdminGuard)
   async status() {
-    const [{ count }] = await this.db.query<{ count: number }>('SELECT count(*)::int AS count FROM users WHERE newsletter');
-    return { subscribers: count, max: MAX_RECIPIENTS, configured: this.mail.configured };
+    const subscribers = await this.db.query('SELECT email, lang FROM users WHERE newsletter ORDER BY email');
+    return { subscribers, max: MAX_RECIPIENTS, configured: this.mail.configured, online: isOnline() };
   }
 
   // Aperçu fidèle : le même HTML que l'email, avec les images intégrées.
@@ -110,7 +152,7 @@ export class NewsletterController {
   @HttpCode(200)
   @UseGuards(AdminGuard)
   preview(@Body() body: NewsletterDto) {
-    return { html: renderHtml({ ...compose(body), unsubscribePath: '/desabonnement' }, true) };
+    return { html: renderHtml({ ...compose(body, body.lang), unsubscribePath: '/desabonnement' }, true) };
   }
 
   @Post('admin/newsletter')
@@ -119,24 +161,20 @@ export class NewsletterController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   async send(@Body() body: SendDto, @Req() request: UserRequest) {
     if (!this.mail.configured) throw new BadRequestException('L’envoi d’emails n’est pas configuré (SMTP_USER et SMTP_PASS).');
-    const mail = compose(body);
     if (this.sending) throw new BadRequestException('Un envoi est déjà en cours.');
     this.sending = true;
     try {
-      const recipients = body.test
-        ? [{ id: request.user.id, email: request.user.email, lang: request.user.lang }]
-        : await this.db.query<{ id: string; email: string; lang: MailLang }>('SELECT id, email, lang FROM users WHERE newsletter ORDER BY created_at');
-      if (recipients.length > MAX_RECIPIENTS) {
-        throw new BadRequestException(`Plus de ${MAX_RECIPIENTS} abonnés : il faut un service d’envoi dédié.`);
-      }
+      const readers = await this.readers(body, request);
+      // Toutes les versions utiles sont préparées avant le premier envoi : on n'écrit pas à la moitié des abonnés.
+      const mails = new Map([...new Set(readers.map((r) => r.lang))].map((lang) => [lang, compose(body, lang)]));
       let sent = 0;
       // Un message par personne : aucune adresse n'est visible par les autres.
-      for (const { id, email, lang } of recipients) {
+      for (const { id, email, lang } of readers) {
+        const mail = mails.get(lang)!;
         try {
           await this.mail.send(email, {
             ...mail,
-            lang,
-            subject: body.test ? `[Test] ${body.subject}` : body.subject,
+            subject: body.to === 'me' ? `[Test] ${mail.subject}` : mail.subject,
             unsubscribePath: unsubscribePath(id),
           });
           sent++;
@@ -144,9 +182,24 @@ export class NewsletterController {
           this.logger.warn(`Nouvelle non envoyée : ${(error as Error).message}`);
         }
       }
-      return { sent, failed: recipients.length - sent };
+      return { sent, failed: readers.length - sent };
     } finally {
       this.sending = false;
     }
+  }
+
+  private async readers(body: SendDto, { user }: UserRequest): Promise<Reader[]> {
+    if (body.to === 'me') return [{ id: user.id, email: user.email, lang: body.lang }];
+    if (body.to === 'all') {
+      const all = await this.db.query<Reader>('SELECT id, email, lang FROM users WHERE newsletter ORDER BY created_at');
+      if (all.length > MAX_RECIPIENTS) {
+        throw new BadRequestException(`Plus de ${MAX_RECIPIENTS} abonnés : il faut un service d’envoi dédié.`);
+      }
+      return all;
+    }
+    // Même pour une seule personne, il faut son accord.
+    const one = await this.db.query<Reader>('SELECT id, email, lang FROM users WHERE newsletter AND email = $1', [body.to.toLowerCase()]);
+    if (!one.length) throw new BadRequestException('Cette personne n’est pas abonnée aux nouvelles.');
+    return one;
   }
 }

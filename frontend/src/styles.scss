@@ -250,7 +250,14 @@ app-footer { margin-top: auto; }
   [aria-pressed='true'] { background: var(--vert); border-color: var(--vert); color: var(--blanc); &:hover { background: var(--vert); } }
 }
 .tag { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 1rem; background: var(--menthe); color: var(--sur-menthe); &.stop { background: var(--alerte); color: var(--sur-alerte); } }
-app-admin-users, app-admin-news { display: grid; gap: 1rem; min-width: 0; }
+app-admin-users, app-admin-news { display: grid; gap: 1rem; min-width: 0; h3 { font: 700 1.1rem var(--titre); } }
+.letters {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem;
+  button { display: grid; gap: 0.5rem; padding: 0 0 0.6rem; overflow: hidden; border: 2px solid var(--trait); border-radius: 0.7rem; background: var(--carte); font-weight: 500; &:hover { border-color: var(--accent); } &[aria-pressed='true'] { border-color: var(--safran); box-shadow: 0 0 0 2px var(--safran); } }
+  img { display: block; width: 100%; height: auto; }
+}
+.picked { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; img { width: 100%; max-width: 20rem; height: auto; border-radius: 0.4rem; } }
+.tip { display: flex; gap: 0.7rem; padding: 0.8rem 0.9rem; border-inline-start: 4px solid var(--safran); background: var(--menthe); color: var(--sur-menthe); font-size: 0.95rem; app-icon { flex: none; font-size: 1.3rem; } }
 .admin { min-width: 0; > * { min-width: 0; } iframe { width: 100%; height: 40rem; border: 1px solid var(--trait); background: var(--blanc); } .placeholder { padding: 3rem 1rem; border: 1px dashed var(--bord); text-align: center; color: var(--gris); } form.row { display: flex; flex-wrap: wrap; align-items: end; gap: 0.8rem; max-width: none; } }
 .admin-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.8rem; }
 
@@ -278,7 +285,7 @@ app-password { display: grid; gap: 0.3rem; }
 .link { padding: 0.3rem 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; justify-self: start; }
 .links.small { gap: 0.2rem 1.4rem; }
 .or { display: flex; align-items: center; gap: 0.8rem; &::before, &::after { content: ''; flex: 1; border-top: 1px solid var(--trait); } }
-.code { font-size: 1.5rem; letter-spacing: 0.4em; text-align: center; }
+.code { width: 100%; min-width: 0; font-size: 1.5rem; letter-spacing: 0.4em; text-align: center; }
 .or { color: var(--gris); font-size: 0.9rem; }
 .prose { max-width: 42rem; h2 { font-size: 1.3rem; margin-top: 0.75rem; } ul { margin: 0; padding-inline-start: 1.2rem; display: grid; gap: 0.5rem; } }
 .admin {
@@ -405,7 +412,7 @@ app-password { display: grid; gap: 0.3rem; }
   .page { padding: 1rem 1rem 3rem; } .block { padding: 2.4rem 1rem; } .hero-inside { padding-inline: 1rem; }
   .hero h1 { font-size: clamp(1.9rem, 8.6vw, 2.6rem); } .lead { font-size: 1.02rem; }
   .chips { gap: 0.45rem; button, a { min-height: 2.75rem; } }
-  .card { padding: 1.1rem; } .card .btn { justify-self: stretch; } .me { padding: 1.1rem; .links { width: 100%; .btn { flex: 1; } } }
+  .card { padding: 1.1rem; &, form, label { grid-template-columns: minmax(0, 1fr); } } .card .btn { justify-self: stretch; } .me { padding: 1.1rem; .links { width: 100%; .btn { flex: 1; } } }
   app-sign { grid-template-columns: minmax(0, 1fr); } .sign-art { display: none; } .sign-page { padding-top: 1rem; }
   .footer-inside { grid-template-columns: 1fr 1fr; gap: 1.8rem 1.2rem; padding-inline: 1rem; > :is(div, address) { grid-column: 1 / -1; } }
   .footer a { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.2rem; } .legal { padding-inline: 1rem; padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
@@ -422,6 +429,7 @@ app-password { display: grid; gap: 0.3rem; }
   .empty { h1 { font-size: 1.75rem; } gap: 0.6rem; } .empty .empty-perch { height: 8rem; }
   body:has(.chat aside.open) .mascot { visibility: hidden; }
   .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; button { white-space: nowrap; padding: 0.7rem 0.9rem; } }
+  .letters { grid-template-columns: minmax(0, 1fr); }
   .asking { padding: 0.1rem 0.7rem; border-radius: 0.6rem; background: var(--nuit); }
   /* Tableaux de l'administration : une fiche par ligne, plus de defilement de cote. */
   .admin {

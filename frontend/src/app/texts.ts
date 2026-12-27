@@ -214,7 +214,12 @@ export const TEXTS = {
   backToSignIn: ['Retour à la connexion', 'رجع للدخول', 'Back to sign in'],
   checkMailbox: ['Vérifiez votre boîte email', 'شوف الإيميل ديالك', 'Check your mailbox'],
   codeIfAccount: ['Si {} a un compte, un code à 6 chiffres vient d’y être envoyé.', 'إلا كان {} عندو حساب، راه تصيفط ليه كود ديال 6 أرقام.', 'If {} has an account, a 6-digit code was just sent there.'],
-  checkSpam: ['Rien reçu après une minute ? Regardez dans les spams.', 'ما وصلك والو من بعد دقيقة؟ شوف فالسبام.', 'Nothing after a minute? Check your spam folder.'],
+  spamTitle: ['Regardez aussi dans vos spams.', 'شوف حتى فالسبام.', 'Check your spam folder too.'],
+  checkSpam: [
+    'Si notre email y est, ouvrez-le et choisissez « Non-spam » : cela aide les suivants à arriver au bon endroit.',
+    'إلا لقيتي الإيميل ديالنا تما، حلو وختار «ماشي سبام»: هادشي كيعاون الإيميلات الجاية توصل لبلاصتها.',
+    'If our email is there, open it and choose “Not spam”: it helps the next ones arrive in the right place.',
+  ],
   resend: ['Renvoyer le code', 'عاود صيفط الكود', 'Send the code again'],
   resent: ['Nouveau code envoyé.', 'تصيفط كود جديد.', 'New code sent.'],
   activate: ['Activer mon compte', 'فعّل الحساب ديالي', 'Activate my account'],

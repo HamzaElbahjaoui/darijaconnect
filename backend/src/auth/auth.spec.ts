@@ -231,9 +231,22 @@ describe('emails', () => {
 
   it('échappe le HTML et garde le lien de désabonnement', () => {
     const mail = { subject: 's', lines: ['<script>x</script>'], unsubscribePath: '/desabonnement?u=1&t=2' };
+    vi.stubEnv('FRONTEND_URL', 'https://exemple.ma');
     expect(renderHtml(mail)).not.toContain('<script>');
     expect(renderHtml(mail)).toContain('/desabonnement?u=1&amp;t=2');
     expect(renderText(mail)).toContain('/desabonnement?u=1&t=2');
+    vi.unstubAllEnvs();
+  });
+
+  it('n’écrit jamais de lien localhost', () => {
+    vi.stubEnv('FRONTEND_URL', 'http://localhost:4200');
+    vi.stubEnv('SMTP_FROM', 'nous@exemple.ma');
+    const mail = { ...noticeText('welcome', 'fr'), unsubscribePath: '/desabonnement?u=1&t=2' };
+    for (const text of [renderHtml(mail), renderText(mail)]) {
+      expect(text).not.toContain('localhost');
+      expect(text).toContain('mailto:nous@exemple.ma');
+    }
+    vi.unstubAllEnvs();
   });
 });
 

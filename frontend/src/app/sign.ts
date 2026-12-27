@@ -34,7 +34,7 @@ const values = (form: HTMLFormElement) => Object.fromEntries(new FormData(form))
           @if (mode() === 'forgot') { <app-password [label]="t('newPassword')" [fresh]="true" /> }
           <button type="submit" class="btn" [disabled]="task.busy()">{{ t(mode() === 'signup' ? 'activate' : 'savePassword') }}</button>
         </form>
-        <p class="hint">{{ t('checkSpam') }}</p>
+        <p class="tip"><app-icon name="mail" /> <span><strong>{{ t('spamTitle') }}</strong> {{ t('checkSpam') }}</span></p>
         <div class="links small">
           <button type="button" class="link" [disabled]="task.busy()" (click)="resend()">{{ t('resend') }}</button>
           <button type="button" class="link" (click)="sentTo.set('')">{{ t('otherEmail') }}</button>

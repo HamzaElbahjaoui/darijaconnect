@@ -86,6 +86,13 @@ bloquée 15 minutes. Le propriétaire et les administrateurs changent leur mot d
 Emails envoyés : code d'activation, bienvenue (Bellarj se présente), alerte de connexion depuis un nouveau navigateur,
 mot de passe changé, suppression du compte, et nouvelles (seulement aux personnes qui les demandent, depuis la page d'administration).
 
+Nouvelles : trois modèles prêts, en trois langues, dans `frontend/src/app/letters.ts` (images dans `frontend/public/modeles/`).
+Chaque abonné reçoit la version de la langue de son compte ; on peut aussi écrire à un seul abonné.
+
+**Éviter les spams.** Tant que `FRONTEND_URL` n'est pas une adresse `https://`, les emails partent sans lien vers le site.
+Une adresse `@gmail.com` toute neuve a peu de réputation : pour un vrai site, prenez un nom de domaine et un service
+d'envoi (SPF, DKIM et DMARC), puis réglez `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` et `SMTP_FROM`.
+
 L'historique est chiffré par le serveur (AES-256-GCM), pas de bout en bout : qui détient la base et `APP_SECRET`
 peut le lire. Les questions sont envoyées au fournisseur du modèle choisi.
 
